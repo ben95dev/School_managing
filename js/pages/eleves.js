@@ -1,53 +1,82 @@
 Auth.guard("eleves");
-let fClasse = "", fQuery = "";
-function rows() {
+const qc = new URLSearchParams(location.search).get("c");
+let fClasse = qc && classes().includes(qc) ? qc : "", fQuery = "";
+
+function filtres() {
   const q = fQuery.toLowerCase();
-  const list = db.students.filter(s =>
+  return db.students.filter(s =>
     (fClasse === "__dip" ? s.statut !== "actif" : s.statut === "actif" && (!fClasse || classe(s) === fClasse)) &&
     `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q));
-  if (!list.length) return `<tr><td colspan="6" class="empty">Aucun élève trouvé. Ajoutez le premier avec « Ajouter un élève ».</td></tr>`;
-  return list.map(s => {
-    const on = s.statut === "actif", a = avg(s.id), d = due(s.id);
-    return `<tr><td><b>${esc(s.nom)}</b> ${esc(s.prenom)}<small>${esc(s.matricule)}</small></td>
-      <td>${on ? esc(classe(s)) : `Diplômé (${esc(s.sortie)})`}</td>
-      <td>${esc(s.parent)}<small>${esc(s.tel)}</small></td>
-      <td>${on && a != null ? a.toFixed(1) : "–"}</td>
-      <td class="${on ? (d ? "bad" : "ok") : ""}">${!on ? "–" : d ? fmt(d) : "Soldé"}</td>
-      <td class="act"><button data-act="edit" data-id="${s.id}">Modifier</button>${on ? `<button data-act="pwd" data-id="${s.id}">Mot de passe</button>` : ""}<button data-act="del" data-id="${s.id}">Supprimer</button></td></tr>`;
+}
+function badgeEleve(s) {
+  if (s.statut !== "actif") return `<span class="badge off">Diplômé</span>`;
+  const st = Auth.can("paiements") ? statutPaiement(s) : "sans";
+  return `<span class="badge ${{ paye: "", attente: "wait", retard: "nb", sans: "" }[st]}">${{ paye: "Payé", attente: "En attente", retard: "En retard", sans: "Inscrit" }[st]}</span>`;
+}
+function liste() {
+  const l = filtres();
+  if (!l.length) return `<p class="empty">Aucun élève trouvé. Ajoutez le premier avec « Ajouter un élève ».</p>`;
+  return l.map(s => {
+    const on = s.statut === "actif", nm = `${s.nom} ${s.prenom}`;
+    return `<button class="row-card stu" data-act="fiche" data-id="${s.id}"><span class="ava" style="background:${avaColor(nm)}">${esc(initials(nm))}</span>
+      <div><b>${esc(nm)}</b><small>${icon("cap", 15)} ${on ? esc(classe(s)) : "Diplômé"} • Matricule : ${esc(s.matricule)}</small></div>
+      ${badgeEleve(s)}${icon("chev", 18)}</button>`;
   }).join("");
 }
 function render() {
-  $("#view").innerHTML = `<h2>Élèves</h2><p class="sub">Chaque élève reçoit un compte à l’inscription et le garde jusqu’à la fin de ses études.</p>
-  <div class="toolbar"><input id="q" type="search" placeholder="Rechercher un nom ou un matricule" value="${esc(fQuery)}" aria-label="Rechercher un élève">
-  <select id="fc" aria-label="Filtrer par classe"><option value="">Tous les élèves actifs</option>${classes().map(c => `<option ${c === fClasse ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__dip" ${fClasse === "__dip" ? "selected" : ""}>Diplômés</option></select>
-  <button class="btn" data-act="add">Ajouter un élève</button></div>
-  <div class="scroll"><table><thead><tr><th>Élève</th><th>Classe</th><th>Parent</th><th>Moyenne</th><th>Solde</th><th></th></tr></thead><tbody id="tb">${rows()}</tbody></table></div>`;
+  const chip = (c, label, ic = "") => `<button class="chip ${fClasse === c ? "on" : ""}" data-act="chip" data-c="${esc(c)}">${ic}${label}</button>`;
+  $("#view").innerHTML = `${Auth.sousNav("eleves")}<div class="search">${icon("search", 20)}<input id="q" type="search" placeholder="Rechercher par nom ou matricule…" value="${esc(fQuery)}" aria-label="Rechercher un élève"></div>
+  <div class="chips">${chip("", "Tous", icon("users", 18))}${classes().map(c => chip(c, esc(c))).join("")}${chip("__dip", "Diplômés")}</div>
+  <div class="counters"><div><b>${actifs().length}</b><small>Élèves</small></div><div><b>${classes().length}</b><small>Classes</small></div>
+    <div><b>${fClasse === "__dip" ? "Diplômés" : esc(fClasse) || "Toutes"}</b><small>Classe sélectionnée</small></div></div>
+  <div id="list">${liste()}</div>
+  <button class="btn block" data-act="add">${icon("plus", 20)} Ajouter un élève</button>
+  <p class="center"><a href="#" data-act="all">Voir tous les élèves ›</a></p>`;
+}
+function fiche(s) {
+  const on = s.statut === "actif", a = avg(s.id), d = due(s.id);
+  openModal(esc(`${s.nom} ${s.prenom}`), `<dl class="fiche">
+    <dt>Matricule</dt><dd>${esc(s.matricule)}</dd><dt>Classe</dt><dd>${on ? esc(classe(s)) : `Diplômé (${esc(s.sortie)})`}</dd>
+    <dt>Parent</dt><dd>${esc(s.parent) || "–"}</dd><dt>Téléphone</dt><dd>${esc(s.tel) || "–"}</dd>
+    <dt>Moyenne</dt><dd>${on && a != null ? a.toFixed(2) + " / 20" : "–"}</dd><dt>Frais de l’année</dt><dd>${on ? (fraisDe(s) > 0 ? fmt(fraisDe(s)) : "Non définis") : "–"}</dd><dt>Solde</dt><dd>${!on ? "–" : d ? fmt(d) : "Soldé"}</dd></dl>
+    <div class="acts"><button type="button" class="btn ghost" id="f-edit">Modifier</button>${on ? '<button type="button" class="btn ghost" id="f-pwd">Mot de passe</button>' : ""}<button type="button" class="btn danger ghost" id="f-del">Supprimer</button></div>`, null);
+  $("#f-edit").onclick = () => { closeModal(); form(s); };
+  if (on) $("#f-pwd").onclick = () => { closeModal(); nouveauMdp(s.id); };
+  $("#f-del").onclick = () => { closeModal(); supprimer(s.id); };
 }
 function form(s = {}) {
   const edit = !!s.id;
+  if (!db.classes.length) return toast("Aucune classe n’est définie : la direction doit d’abord créer les classes.", true);
+  const cur = edit ? classeDef(s.niveau, s.section) : null;
   openModal(edit ? "Modifier l’élève" : "Ajouter un élève",
     `<div class="row">${field("Nom", "nom", s.nom, "text", "required")}${field("Prénom", "prenom", s.prenom, "text", "required")}</div>
-     <div class="row">${selectField("Niveau", "niveau", NIVEAUX, s.niveau || NIVEAUX[0])}${field("Section", "section", s.section, "text", 'placeholder="A"')}</div>
+     ${selectField("Classe", "cid", classesTriees().map(c => [c.id, `${classe(c)} — ${c.frais > 0 ? fmt(c.frais) : "frais non définis"}`]), cur ? cur.id : "")}
      ${field("Nom du parent", "parent", s.parent)}${field("Téléphone", "tel", s.tel, "tel")}
-     ${field("Frais de scolarité par année (FBu)", "frais", s.frais ?? 0, "number", 'min="0" step="1000" required')}`,
+     <p class="muted"><small>Les frais de scolarité sont ceux de la classe choisie.</small></p>`,
     d => {
-      d.frais = Number(d.frais) || 0; d.section = d.section.trim();
+      const c = db.classes.find(x => x.id === d.cid); d.niveau = c.niveau; d.section = c.section; delete d.cid;
       if (edit) { Object.assign(s, d); save(); render(); toast("Élève modifié."); }
       else { const n = newStudent(d); save(); render(); showAccount(n, "Compte de l’élève créé"); }
     });
 }
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-act]"); if (!b) return;
-  const id = b.dataset.id;
-  if (b.dataset.act === "add") form();
-  if (b.dataset.act === "edit") form(byId(id));
-  if (b.dataset.act === "pwd") openModal("Nouveau mot de passe", `<p>Générer un nouveau mot de passe pour ${esc(nameOf(id))} ? L’ancien ne fonctionnera plus.</p>`,
+function nouveauMdp(id) {
+  openModal("Nouveau mot de passe", `<p>Générer un nouveau mot de passe pour ${esc(nameOf(id))} ? L’ancien ne fonctionnera plus.</p>`,
     () => { const s = byId(id); s.mdp = randomPwd(); save(); showAccount(s, "Nouveau mot de passe"); }, "Générer");
-  if (b.dataset.act === "del") confirmDelete(`Supprimer ${esc(nameOf(id))}, son compte, ses notes, ses bulletins et ses paiements ?`, () => {
+}
+function supprimer(id) {
+  confirmDelete(`Supprimer ${esc(nameOf(id))}, son compte, ses notes, ses bulletins et ses paiements ?`, () => {
+    journal(`Élève supprimé : ${nameOf(id)}`, "eleve");
     db.students = db.students.filter(s => s.id !== id);
     ["grades", "payments", "bulletins"].forEach(k => db[k] = db[k].filter(x => x.sid !== id));
   });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act;
+  if (a === "add") form();
+  if (a === "fiche") fiche(byId(b.dataset.id));
+  if (a === "chip") { fClasse = b.dataset.c; render(); }
+  if (a === "all") { e.preventDefault(); fClasse = ""; fQuery = ""; render(); }
 });
-document.addEventListener("input", e => { if (e.target.id === "q") { fQuery = e.target.value; $("#tb").innerHTML = rows(); } });
-document.addEventListener("change", e => { if (e.target.id === "fc") { fClasse = e.target.value; $("#tb").innerHTML = rows(); } });
+document.addEventListener("input", e => { if (e.target.id === "q") { fQuery = e.target.value; $("#list").innerHTML = liste(); } });
 render();

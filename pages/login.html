@@ -3,19 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connexion – Gestion scolaire</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<title>Connexion – School Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/style.css">
 </head>
 <body class="login-page">
-<form class="login" id="f">
-  <h1>École Horizon</h1>
-  <p class="sub">Personnel et élèves : connectez-vous avec votre identifiant.</p>
-  <label>Identifiant ou matricule<input name="login" autocomplete="username" required autofocus></label>
-  <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
-  <div class="err" id="err" role="alert"></div>
-  <button class="btn">Se connecter</button>
-</form>
+<div class="phone">
+  <section class="hero">
+    <img class="logo" src="../assets/images/logo.svg" alt="">
+    <h1>School Management</h1>
+    <p>Application de gestion scolaire</p>
+    <span class="bar"></span><br><span class="hnom" id="hnom"></span>
+    <img class="bld" src="../assets/images/ecole.svg" alt="">
+  </section>
+  <form class="login-body" id="f">
+    <h2>Bon retour !</h2>
+    <p class="muted">Connectez-vous pour accéder à votre espace.</p>
+    <div class="seg">
+      <button type="button" class="on" data-type="personnel"><i data-i="user"></i> Personnel</button>
+      <button type="button" data-type="eleve"><i data-i="cap"></i> Élève</button>
+    </div>
+    <label for="etab">Choisir l’établissement</label>
+    <div class="fld"><i data-i="cap"></i><select id="etab"></select></div>
+    <label for="login">Matricule</label>
+    <div class="fld"><i data-i="id"></i><input id="login" name="login" autocomplete="username" required></div>
+    <label for="mdp">Mot de passe</label>
+    <div class="fld"><i data-i="lock"></i><input id="mdp" name="mdp" type="password" autocomplete="current-password" required><button type="button" id="eye" aria-label="Afficher ou masquer le mot de passe"><i data-i="eye"></i></button></div>
+    <div class="opts"><label><input type="checkbox" id="rem"> Se souvenir de moi</label><a href="#" id="forgot">Mot de passe oublié ?</a></div>
+    <div class="msg" id="err" role="alert"></div>
+    <button class="btn block">Se connecter <i data-i="arrow"></i></button>
+    <div class="or">ou</div>
+    <div class="two">
+      <button type="button" class="btn ghost" id="bio"><i data-i="finger"></i> Biométrie</button>
+      <button type="button" class="btn ghost" id="help"><i data-i="help"></i> Besoin d’aide ?</button>
+    </div>
+    <p class="foot">© 2026 School Management<br>Tous droits réservés.</p>
+  </form>
+</div>
 <script src="../js/core/data.js"></script>
 <script src="../js/auth/auth.js"></script>
 <script src="../js/auth/login.js"></script>

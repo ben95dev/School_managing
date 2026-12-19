@@ -9,6 +9,7 @@ gestion-scolaire/
 ├── index.html              Point d’entrée (redirige vers la connexion)
 ├── README.md
 ├── pages/                  login, tableau, eleves, notes, paiements, bulletins, espace (.html)
+├── assets/images/         Logo et illustration (SVG)
 ├── css/
 │   └── style.css
 └── js/
@@ -25,14 +26,17 @@ gestion-scolaire/
 - Les admis du dernier niveau terminent leurs études : leur compte est fermé et ils apparaissent dans le filtre « Diplômés ».
 - L’ordre des classes se règle dans `NIVEAUX` (`js/core/data.js`).
 
-## Comptes par défaut
+## Fonctionnement (plusieurs écoles)
 
-Deux comptes sont créés au premier lancement (définis dans `seed()` de `js/core/data.js`) :
+- **Super admin** : le compte créé au premier lancement (défini dans `SUPER_DEFAUT`, `js/core/data.js`) voit toutes les écoles du réseau (page *Écoles du réseau*, via le menu du compte), peut créer un établissement (un compte administrateur est créé pour lui), le mettre en pause et l’ouvrir.
+- **Choix de l’établissement** puis **connexion** : chaque école a son bandeau de connexion personnalisé.
+- **Rôles** : administrateur (tout), comptable (paiements, historique, rapports), secrétaire (élèves, paiements), enseignant (notes), élève (son espace). Les comptes du personnel se créent dans *Gestion du personnel* (menu du compte, administrateur).
+- **Paiements** : *Payé*, *En attente* (reste à payer avant la date limite) ou *En retard* (après la date limite, réglable dans la page Classes). Chaque paiement génère un reçu numéroté (ex. `RP-2026-0001`).
+- Le tableau de bord affiche les paiements reçus, en attente et en retard, et les **dernières activités**.
 
-- un compte **admin** (accès à toutes les pages) ;
-- un compte **élève** de démonstration, à modifier dans la page Élèves.
+## Frais de scolarité
 
-Chaque utilisateur peut changer son mot de passe avec le bouton « Changer mon mot de passe » du menu. Les rôles `secretaire` et `enseignant` existent dans `js/auth/auth.js` mais n’ont pas encore de compte.
+Les frais sont définis **par classe** (page Classes, réservée à l’admin) : tous les élèves d’une même classe paient le même montant. À l’inscription, l’élève choisit sa classe. À la clôture de l’année, les classes d’arrivée manquantes sont créées sans frais, à renseigner.
 
 ## Sécurité
 
