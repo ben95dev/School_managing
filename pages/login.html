@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion – Gestion scolaire</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body class="login-page">
+<form class="login" id="f">
+  <h1>École Horizon</h1>
+  <p class="sub">Personnel et élèves : connectez-vous avec votre identifiant.</p>
+  <label>Identifiant ou matricule<input name="login" autocomplete="username" required autofocus></label>
+  <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
+  <div class="err" id="err" role="alert"></div>
+  <button class="btn">Se connecter</button>
+</form>
+<script src="../js/core/data.js"></script>
+<script src="../js/auth/auth.js"></script>
+<script src="../js/auth/login.js"></script>
+</body>
+</html>
