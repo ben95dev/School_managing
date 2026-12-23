@@ -7,7 +7,7 @@ const PAGES = [
 ];
 const ROLES = {
   admin: ["tableau", "eleves", "classes", "notes", "paiements", "historique", "recu", "rapports", "bulletins", "bulletin", "personnel"],
-  secretaire: ["tableau", "eleves", "paiements", "historique", "recu", "bulletins", "bulletin"],
+  secretaire: ["tableau", "eleves", "classes", "paiements", "historique", "recu", "bulletins", "bulletin"],
   comptable: ["tableau", "paiements", "historique", "recu", "rapports"],
   enseignant: ["tableau", "notes"],
   eleve: ["espace", "bulletin"]
@@ -54,6 +54,8 @@ const Auth = {
     const u = this.user();
     if (!u) return false;
     if (page === "ecoles") return !!u.super;
+    // Un personnel autorisé par l’administrateur accède aussi à la page Notes
+    if (page === "notes" && db.staff.find(x => x.login === u.login)?.peutModifier) return true;
     return ROLES[u.role].includes(page);
   },
   // Le super admin ouvre un autre établissement

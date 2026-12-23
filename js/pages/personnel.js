@@ -35,7 +35,7 @@ function options(login) {
   const bouton = (id, texte) => `<button type="button" class="btn ghost block" id="${id}" style="margin-top:10px">${texte}</button>`;
   openModal(esc(s.nom), `<p class="muted">${esc(LIBELLES_ROLES[s.role])} · ${esc(s.login)}</p>
     ${s.desactive ? bouton("o-actif", "Réactiver le compte") : `${bouton("o-edit", "Modifier les informations")}${bouton("o-pwd", "Réinitialiser les identifiants")}${bouton("o-bloc", s.bloque ? "Débloquer le compte" : "Bloquer le compte")}
-    ${s.role === "enseignant" ? bouton("o-notes", s.peutModifier ? "Retirer le droit de modifier les notes" : "Autoriser à modifier les notes validées") : ""}${bouton("o-off", "Désactiver (départ de l’employé)")}`}`, null);
+    ${s.role !== "admin" ? bouton("o-notes", s.peutModifier ? "Retirer le droit de modifier les notes" : "Autoriser à modifier les notes validées") : ""}${bouton("o-off", "Désactiver (départ de l’employé)")}`}`, null);
   const fini = texte => { journal(`${texte} : ${s.nom}`, "personnel"); save(); render(); toast(`${texte}.`); };
   const action = (id, fn) => { const b = $("#" + id); if (b) b.onclick = () => { closeModal(); fn(); }; };
   action("o-edit", () => openModal("Modifier le compte", `${field("Nom complet", "nom", s.nom, "text", "required")}${field("Téléphone", "tel", s.tel, "tel")}${field("Email", "email", s.email, "email")}`,

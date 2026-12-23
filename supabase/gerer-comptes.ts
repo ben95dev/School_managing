@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
   const changements: Record<string, unknown> | null =
     b.action === "modifier" && nom ? { nom, ...contacts }
     : b.action === "bloquer" ? { bloque: !c.bloque }
-    : b.action === "permission" && c.role === "enseignant" ? { peut_modifier_notes: !c.peut_modifier_notes }
+    : b.action === "permission" && !["admin", "eleve"].includes(c.role) ? { peut_modifier_notes: !c.peut_modifier_notes }
     : b.action === "desactiver" ? { desactive: !c.desactive, peut_modifier_notes: false }
     : null;
   if (!changements) return rep({ erreur: "Action inconnue." }, 400);

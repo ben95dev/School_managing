@@ -1,4 +1,5 @@
-Auth.guard("classes");
+// La secrétaire crée des classes ; dates, frais existants et suppression restent à l’administrateur
+const admin = Auth.guard("classes").role === "admin";
 const TUILES = ["#1A4BE0", "#7A3DFF", "#12A58A", "#F08A24"];
 const effectif = c => db.students.filter(s => s.statut === "actif" && s.niveau === c.niveau && (s.section || "") === (c.section || "")).length;
 
@@ -21,6 +22,7 @@ function render() {
   ${!montre ? "" : l.length ? l.map((c, i) => `<button class="row-card" data-act="edit" data-id="${c.id}"><span class="tile" style="background:${TUILES[i % 4]};font-weight:800">${esc(c.niveau)}</span>
     <div><b>${esc(classe(c))}</b><small>Frais : ${c.frais > 0 ? fmt(c.frais, c.devise) + " par an" : "non définis"} • ${effectif(c)} élève${effectif(c) > 1 ? "s" : ""}</small></div>${icon("chev", 18)}</button>`).join("")
     : '<p class="empty">Aucune classe. Créez la première ci-dessus.</p>'}`;
+  if (!admin) document.querySelectorAll('#view [data-act="trim"], #view [data-act="nouvelles"], #view [data-act="limite"]').forEach(x => x.remove());
 }
 function modifier(c) {
   openModal(`Classe ${esc(classe(c))}`,
@@ -75,7 +77,7 @@ function modifierLimite() {
 }
 document.addEventListener("click", e => { if (e.target.closest('[data-act="limite"]')) modifierLimite(); });
 document.addEventListener("click", e => { if (e.target.closest('[data-act="liste"]')) { montre = !montre; render(); } });
-document.addEventListener("click", e => { const b = e.target.closest('[data-act="edit"]'); if (b) modifier(db.classes.find(c => c.id === b.dataset.id)); });
+document.addEventListener("click", e => { const b = e.target.closest('[data-act="edit"]'); if (b && admin) modifier(db.classes.find(c => c.id === b.dataset.id)); });
 render();
 
 function creerTrimestres() {

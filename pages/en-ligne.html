@@ -65,7 +65,7 @@ async function charger() {
   comptes = data;
   $("#liste").innerHTML = data.filter(c => c.id !== moi.id && c.role !== "super" && (moi.role === "super" || c.role !== "admin")).map(c => `<li data-id="${c.id}">
     <b>${echap(c.nom)}</b> (${echap(c.identifiant)}, ${c.role})${c.bloque ? " — bloqué" : ""}${c.desactive ? " — désactivé" : ""}<br>
-    <button data-a="modifier">Modifier</button><button data-a="reinitialiser">Réinitialiser</button><button data-a="bloquer">${c.bloque ? "Débloquer" : "Bloquer"}</button>${c.role === "enseignant" ? `<button data-a="permission">${c.peut_modifier_notes ? "Retirer" : "Accorder"} la correction des notes</button>` : ""}<button data-a="desactiver">${c.desactive ? "Réactiver" : "Désactiver"}</button></li>`).join("");
+    <button data-a="modifier">Modifier</button><button data-a="reinitialiser">Réinitialiser</button><button data-a="bloquer">${c.bloque ? "Débloquer" : "Bloquer"}</button>${!["admin", "eleve"].includes(c.role) ? `<button data-a="permission">${c.peut_modifier_notes ? "Retirer" : "Accorder"} la correction des notes</button>` : ""}<button data-a="desactiver">${c.desactive ? "Réactiver" : "Désactiver"}</button></li>`).join("");
 }
 $("#login").onsubmit = async e => {
   e.preventDefault();

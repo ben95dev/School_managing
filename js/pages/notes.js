@@ -1,8 +1,8 @@
 const moi = Auth.guard("notes");
 let fEleve = "";
-// Saisie : enseignants et super admin. Correction après validation : super admin ou enseignant autorisé
-const saisit = moi.super || moi.role === "enseignant";
+// Saisie : enseignants, personnel autorisé et super admin. Correction après validation : super admin ou personnel autorisé
 const autorise = () => moi.super || !!db.staff.find(x => x.login === moi.login)?.peutModifier;
+const saisit = moi.role === "enseignant" || autorise();
 function render() {
   const list = db.grades.filter(g => g.annee === db.annee && (!fEleve || g.sid === fEleve));
   const rows = list.length ? list.map(g => `<tr><td>${esc(nameOf(g.sid))}</td><td>${esc(g.matiere)}</td><td class="${g.note < 10 ? "bad" : ""}">${g.note} / 20</td><td>${g.coef}</td><td>${dateFr(g.date)}</td><td class="act">${g.valide ? "Validée " : "À valider "}${saisit && (!g.valide || autorise()) ? `<button data-act="edit" data-id="${g.id}">Modifier</button> <button data-act="del" data-id="${g.id}">Supprimer</button>` : ""}</td></tr>`).join("")
