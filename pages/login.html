@@ -1,54 +1,63 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connexion – School Management</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../css/style.css">
-<link rel="stylesheet" href="../css/login.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion – School Management</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/login.css">
 </head>
+
 <body class="login-page">
-<div class="phone">
-  <section class="hero">
-    <img class="logo" src="../assets/images/logo.svg" alt="">
-    <div class="defile" aria-label="Bienvenue à School Management"><span aria-hidden="true">Bienvenue à School Management ✦ Bienvenue à School Management ✦ </span></div>
-    <h1>School Management</h1>
-    <p>Application de gestion scolaire</p>
-    <span class="bar"></span><br><span class="hnom" id="hnom"></span>
-    <img class="bld" src="../assets/images/ecole.svg" alt="">
-  </section>
-  <div class="login-body">
-    <div id="choix">
-      <h2>Qui êtes-vous ?</h2>
-      <p class="muted">Choisissez votre espace.</p>
-      <div class="profils">
-        <button type="button" data-type="super"><i data-i="lock"></i><b>Super admin</b></button>
-        <button type="button" data-type="admin"><i data-i="id"></i><b>Admin</b></button>
-        <button type="button" data-type="personnel"><i data-i="users"></i><b>Personnel</b></button>
-        <button type="button" data-type="eleve"><i data-i="cap"></i><b>Élève</b></button>
+  <div class="phone">
+    <section class="hero">
+      <img class="logo" src="../assets/images/logo.svg" alt="">
+      <div class="defile" aria-label="Bienvenue à School Management"><span aria-hidden="true">Bienvenue à School
+          Management ✦ Bienvenue à School Management ✦ </span></div>
+      <h1>School Management</h1>
+      <p>Application de gestion scolaire</p>
+      <span class="bar"></span><br><span class="hnom" id="hnom"></span>
+      <img class="bld" src="../assets/images/ecole.svg" alt="">
+    </section>
+    <div class="login-body">
+      <div id="choix">
+        <a class="btn block" href="inscription.html" style="margin-bottom:16px">Inscription d’un élève</a>
+        <h2>Qui êtes-vous ?</h2>
+        <p class="muted">Choisissez votre espace.</p>
+        <div class="profils">
+          <button type="button" data-type="super"><i data-i="lock"></i><b>Super admin</b></button>
+          <button type="button" data-type="admin"><i data-i="id"></i><b>Admin</b></button>
+          <button type="button" data-type="personnel"><i data-i="users"></i><b>Personnel</b></button>
+          <button type="button" data-type="eleve"><i data-i="cap"></i><b>Élève</b></button>
+        </div>
       </div>
+      <form id="f" hidden>
+        <button type="button" class="retour" id="retour">Changer de profil</button>
+        <h2 id="titre"></h2>
+        <div id="zone-etab"><label for="etab">Choisir l’établissement</label>
+          <div class="fld"><i data-i="cap"></i><select id="etab"></select></div>
+        </div>
+        <p id="nom-ecole" role="status"></p>
+        <label for="login">Identifiant</label>
+        <div class="fld"><i data-i="id"></i><input id="login" name="login" autocomplete="username" required></div>
+        <label for="mdp">Mot de passe</label>
+        <div class="fld"><i data-i="lock"></i><input id="mdp" name="mdp" type="password" autocomplete="current-password"
+            required><button type="button" id="eye" aria-label="Afficher ou masquer le mot de passe"><i
+              data-i="eye"></i></button></div>
+        <p class="muted">Mot de passe oublié ? Contactez votre administrateur.</p>
+        <div class="msg" id="err" role="alert"></div>
+        <button class="btn block">Se connecter</button>
+      </form>
+      <p class="center"><a href="en-ligne.html">Administration en ligne (nouvelle version)</a></p>
+      <p class="foot">© 2026 School Management</p>
     </div>
-    <form id="f" hidden>
-      <button type="button" class="retour" id="retour">Changer de profil</button>
-      <h2 id="titre"></h2>
-      <div id="zone-etab"><label for="etab">Choisir l’établissement</label>
-      <div class="fld"><i data-i="cap"></i><select id="etab"></select></div></div>
-      <p id="nom-ecole" role="status"></p>
-      <label for="login">Identifiant</label>
-      <div class="fld"><i data-i="id"></i><input id="login" name="login" autocomplete="username" required></div>
-      <label for="mdp">Mot de passe</label>
-      <div class="fld"><i data-i="lock"></i><input id="mdp" name="mdp" type="password" autocomplete="current-password" required><button type="button" id="eye" aria-label="Afficher ou masquer le mot de passe"><i data-i="eye"></i></button></div>
-      <p class="muted">Mot de passe oublié ? Contactez votre administrateur.</p>
-      <div class="msg" id="err" role="alert"></div>
-      <button class="btn block">Se connecter</button>
-    </form>
-    <p class="center"><a href="en-ligne.html">Administration en ligne (nouvelle version)</a></p>
-    <p class="foot">© 2026 School Management</p>
   </div>
-</div>
-<script src="../js/core/data.js"></script>
-<script src="../js/auth/auth.js"></script>
-<script src="../js/auth/login.js"></script>
+  <script src="../js/core/data.js"></script>
+  <script src="../js/auth/auth.js"></script>
+  <script src="../js/auth/login.js"></script>
 </body>
+
 </html>

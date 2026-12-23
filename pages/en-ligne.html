@@ -1,117 +1,167 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gestion des comptes</title>
-<link rel="stylesheet" href="../css/style.css">
-<style>
-body{max-width:640px;margin:0 auto;padding:16px}
-input,select{display:block;width:100%;box-sizing:border-box;padding:10px;margin:8px 0;font-size:1rem}
-#liste li{margin:16px 0}#liste button{margin:4px 4px 0 0;padding:8px}
-#msg{white-space:pre-line;font-weight:600}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion des comptes</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    body {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px
+    }
+
+    input,
+    select {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      margin: 8px 0;
+      font-size: 1rem
+    }
+
+    #liste li {
+      margin: 16px 0
+    }
+
+    #liste button {
+      margin: 4px 4px 0 0;
+      padding: 8px
+    }
+
+    #msg {
+      white-space: pre-line;
+      font-weight: 600
+    }
+  </style>
 </head>
+
 <body>
-<p><a href="login.html">← Retour à la connexion</a></p>
-<h1>Administration en ligne</h1>
-<p id="msg" role="status"></p>
-<form id="login">
-  <input name="qui" placeholder="Identifiant (ex. : ADM-HOR-001) ou email" required>
-  <input name="password" type="password" placeholder="Mot de passe" required>
-  <button>Se connecter</button>
-</form>
-<form id="nouveau" class="fcard" hidden>
-  <h3>Choisissez votre mot de passe</h3>
-  <input name="a" type="password" minlength="8" placeholder="Nouveau mot de passe" required>
-  <input name="b" type="password" minlength="8" placeholder="Confirmez" required>
-  <button class="btn block">Enregistrer</button>
-</form>
-<div id="app" hidden>
-  <form id="ecole" class="fcard" hidden>
-    <h3>Créer une école</h3>
-    <input name="nom" placeholder="Nom de l’école" required>
-    <input name="ville" placeholder="Ville ou quartier">
-    <input name="code" placeholder="Code (ex. : HOR)" minlength="2" maxlength="6" required>
-    <button class="btn block">Créer l’école et son administrateur</button>
+  <p><a href="login.html">← Retour à la connexion</a></p>
+  <h1>Administration en ligne</h1>
+  <p id="msg" role="status"></p>
+  <form id="login">
+    <input name="qui" placeholder="Identifiant (ex. : ADM-HOR-001) ou email" required>
+    <input name="password" type="password" placeholder="Mot de passe" required>
+    <button>Se connecter</button>
   </form>
-  <form id="creer" class="fcard">
-    <h3>Créer un compte du personnel</h3>
-    <select name="ecole_id" aria-label="École"></select>
-    <select name="role" aria-label="Rôle"><option value="secretaire">Secrétaire</option><option value="comptable">Comptable</option><option value="enseignant">Enseignant</option></select>
-    <input name="nom" placeholder="Nom complet" required>
-    <input name="telephone" placeholder="Téléphone">
-    <input name="email_contact" type="email" placeholder="Email de contact">
-    <button>Créer le compte</button>
+  <form id="nouveau" class="fcard" hidden>
+    <h3>Choisissez votre mot de passe</h3>
+    <input name="a" type="password" minlength="8" placeholder="Nouveau mot de passe" required>
+    <input name="b" type="password" minlength="8" placeholder="Confirmez" required>
+    <button class="btn block">Enregistrer</button>
   </form>
-  <ul id="liste"></ul>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>
-const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { persistSession: false } });
-const $ = s => document.querySelector(s), msg = t => $("#msg").textContent = t;
-const echap = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let moi, comptes = [];
-async function appeler(body, fonction = "gerer-comptes") {
-  const { data, error } = await sb.functions.invoke(fonction, { body });
-  if (error) { const d = await error.context?.json?.().catch(() => null); msg(d?.erreur || d?.message || error.message); return; }
-  msg(data.motDePasse ? `Identifiant : ${data.identifiant}\nMot de passe temporaire : ${data.motDePasse}\nNotez-le maintenant.` : "Enregistré.");
-  await charger();
-  return true;
-}
-async function charger() {
-  const { data, error } = await sb.from("profils").select("*").order("nom");
-  if (error) return msg(error.message);
-  comptes = data;
-  $("#liste").innerHTML = data.filter(c => c.id !== moi.id && c.role !== "super" && (moi.role === "super" || c.role !== "admin")).map(c => `<li data-id="${c.id}">
+  <div id="app" hidden>
+    <form id="ecole" class="fcard" hidden>
+      <h3>Créer une école</h3>
+      <input name="nom" placeholder="Nom de l’école" required>
+      <input name="ville" placeholder="Ville ou quartier">
+      <input name="code" placeholder="Code (ex. : HOR)" minlength="2" maxlength="6" required>
+      <button class="btn block">Créer l’école et son administrateur</button>
+    </form>
+    <form id="creer" class="fcard">
+      <h3>Créer un compte du personnel</h3>
+      <select name="ecole_id" aria-label="École"></select>
+      <select name="role" aria-label="Rôle">
+        <option value="secretaire">Secrétaire</option>
+        <option value="comptable">Comptable</option>
+        <option value="enseignant">Enseignant</option>
+      </select>
+      <input name="nom" placeholder="Nom complet" required>
+      <input name="telephone" placeholder="Téléphone">
+      <input name="email_contact" type="email" placeholder="Email de contact">
+      <button>Créer le compte</button>
+    </form>
+    <ul id="liste"></ul>
+    <h2>Demandes d’inscription</h2>
+    <ul id="demandes"></ul>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script>
+    const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { persistSession: false } });
+    const $ = s => document.querySelector(s), msg = t => $("#msg").textContent = t;
+    const echap = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    let moi, comptes = [];
+    async function appeler(body, fonction = "gerer-comptes") {
+      const { data, error } = await sb.functions.invoke(fonction, { body });
+      if (error) { const d = await error.context?.json?.().catch(() => null); msg(d?.erreur || d?.message || error.message); return; }
+      msg(data.motDePasse ? `Identifiant : ${data.identifiant}\nMot de passe temporaire : ${data.motDePasse}\nNotez-le maintenant.` : "Enregistré.");
+      await charger();
+      return true;
+    }
+    async function charger() {
+      const { data, error } = await sb.from("profils").select("*").order("nom");
+      if (error) return msg(error.message);
+      comptes = data;
+      $("#liste").innerHTML = data.filter(c => c.id !== moi.id && c.role !== "super" && (moi.role === "super" || c.role !== "admin")).map(c => `<li data-id="${c.id}">
     <b>${echap(c.nom)}</b> (${echap(c.identifiant)}, ${c.role})${c.bloque ? " — bloqué" : ""}${c.desactive ? " — désactivé" : ""}<br>
     <button data-a="modifier">Modifier</button><button data-a="reinitialiser">Réinitialiser</button><button data-a="bloquer">${c.bloque ? "Débloquer" : "Bloquer"}</button>${!["admin", "eleve"].includes(c.role) ? `<button data-a="permission">${c.peut_modifier_notes ? "Retirer" : "Accorder"} la correction des notes</button>` : ""}<button data-a="desactiver">${c.desactive ? "Réactiver" : "Désactiver"}</button></li>`).join("");
-}
-$("#login").onsubmit = async e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  const email = f.qui.includes("@") ? f.qui.trim() : f.qui.trim().toLowerCase() + "@ecole.example.com";
-  const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
-  if (error) return msg("Connexion refusée : " + error.message);
-  moi = (await sb.from("profils").select("*").eq("id", data.user.id).single()).data;
-  if (!moi || !["super", "admin"].includes(moi.role)) return msg("Page réservée à l’administrateur.");
-  e.target.reset(); e.target.hidden = true;
-  if (moi.mdp_temporaire) { $("#nouveau").hidden = false; return msg("Remplacez votre mot de passe temporaire."); }
-  await ouvrir();
-};
-async function chargerEcoles() {
-  const { data } = await sb.from("ecoles").select("id, nom").order("nom");
-  $('[name="ecole_id"]').innerHTML = data.filter(x => moi.role === "super" || x.id === moi.ecole_id).map(x => `<option value="${x.id}">${echap(x.nom)}</option>`).join("");
-}
-async function ouvrir() {
-  $("#app").hidden = false; $("#ecole").hidden = moi.role !== "super"; msg("Connecté.");
-  await chargerEcoles(); await charger();
-}
-$("#nouveau").onsubmit = async e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  if (f.a !== f.b) return msg("Les deux mots de passe sont différents.");
-  const { error } = await sb.functions.invoke("gerer-comptes", { body: { action: "mon_mdp", motDePasse: f.a } });
-  if (error) { const d = await error.context?.json?.().catch(() => null); return msg(d?.erreur || error.message); }
-  e.target.reset(); e.target.hidden = true; moi.mdp_temporaire = false; await ouvrir();
-};
-$("#ecole").onsubmit = async e => {
-  e.preventDefault();
-  const bouton = e.target.querySelector("button"); bouton.disabled = true;
-  if (await appeler(Object.fromEntries(new FormData(e.target)), "creer-ecole")) { e.target.reset(); await chargerEcoles(); }
-  bouton.disabled = false;
-};
-$("#creer").onsubmit = async e => { e.preventDefault(); await appeler({ action: "creer", ...Object.fromEntries(new FormData(e.target)) }); };
-$("#liste").onclick = async e => {
-  const a = e.target.dataset.a; if (!a) return;
-  const c = comptes.find(x => x.id === e.target.closest("li").dataset.id);
-  const body = { action: a, id: c.id };
-  if (a === "modifier") {
-    const nom = prompt("Nom complet", c.nom); if (nom === null) return;
-    Object.assign(body, { nom, telephone: prompt("Téléphone", c.telephone) ?? c.telephone, email_contact: prompt("Email", c.email_contact) ?? c.email_contact });
-  } else if ((a === "reinitialiser" || a === "desactiver") && !confirm(`Confirmer pour ${c.nom} ?`)) return;
-  await appeler(body);
-};
-</script>
+    }
+    $("#login").onsubmit = async e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const email = f.qui.includes("@") ? f.qui.trim() : f.qui.trim().toLowerCase() + "@ecole.example.com";
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
+      if (error) return msg("Connexion refusée : " + error.message);
+      moi = (await sb.from("profils").select("*").eq("id", data.user.id).single()).data;
+      if (!moi || !["super", "admin", "secretaire"].includes(moi.role)) return msg("Page réservée à l’administrateur.");
+      e.target.reset(); e.target.hidden = true;
+      if (moi.mdp_temporaire) { $("#nouveau").hidden = false; return msg("Remplacez votre mot de passe temporaire."); }
+      await ouvrir();
+    };
+    async function chargerEcoles() {
+      const { data } = await sb.from("ecoles").select("id, nom").order("nom");
+      $('[name="ecole_id"]').innerHTML = data.filter(x => moi.role === "super" || x.id === moi.ecole_id).map(x => `<option value="${x.id}">${echap(x.nom)}</option>`).join("");
+    }
+    async function ouvrir() {
+      $("#app").hidden = false; $("#ecole").hidden = moi.role !== "super"; msg("Connecté.");
+      const sec = moi.role === "secretaire";
+      $("#creer").hidden = sec; $("#liste").hidden = sec;
+      await chargerEcoles(); if (!sec) await charger();
+      await chargerDemandes();
+    }
+    async function chargerDemandes() {
+      const { data, error } = await sb.from("inscriptions").select("*, ecoles(nom)").order("cree_le", { ascending: false });
+      if (error) return msg(error.message);
+      $("#demandes").innerHTML = data.map(d => `<li data-id="${d.id}"><b>${echap(d.eleve_nom)} ${echap(d.eleve_prenom)}</b> (${d.sexe}, né(e) le ${d.naissance}) — ${echap(d.classe_souhaitee)}, ${echap(d.ecoles?.nom || "")}<br>
+    Parent : ${echap(d.parent_nom)}, ${echap(d.telephone)} ${echap(d.email)}<br>École précédente : ${echap(d.ancienne_ecole) || "–"} · <b>${d.statut}</b><br>
+    <button data-s="acceptee">Accepter</button><button data-s="refusee">Refuser</button></li>`).join("") || "<li>Aucune demande.</li>";
+    }
+    $("#nouveau").onsubmit = async e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      if (f.a !== f.b) return msg("Les deux mots de passe sont différents.");
+      const { error } = await sb.functions.invoke("gerer-comptes", { body: { action: "mon_mdp", motDePasse: f.a } });
+      if (error) { const d = await error.context?.json?.().catch(() => null); return msg(d?.erreur || error.message); }
+      e.target.reset(); e.target.hidden = true; moi.mdp_temporaire = false; await ouvrir();
+    };
+    $("#ecole").onsubmit = async e => {
+      e.preventDefault();
+      const bouton = e.target.querySelector("button"); bouton.disabled = true;
+      if (await appeler(Object.fromEntries(new FormData(e.target)), "creer-ecole")) { e.target.reset(); await chargerEcoles(); }
+      bouton.disabled = false;
+    };
+    $("#creer").onsubmit = async e => { e.preventDefault(); await appeler({ action: "creer", ...Object.fromEntries(new FormData(e.target)) }); };
+    $("#demandes").onclick = async e => {
+      const s = e.target.dataset.s; if (!s) return;
+      const { error } = await sb.from("inscriptions").update({ statut: s }).eq("id", e.target.closest("li").dataset.id);
+      if (error) return msg(error.message);
+      msg("Enregistré."); await chargerDemandes();
+    };
+    $("#liste").onclick = async e => {
+      const a = e.target.dataset.a; if (!a) return;
+      const c = comptes.find(x => x.id === e.target.closest("li").dataset.id);
+      const body = { action: a, id: c.id };
+      if (a === "modifier") {
+        const nom = prompt("Nom complet", c.nom); if (nom === null) return;
+        Object.assign(body, { nom, telephone: prompt("Téléphone", c.telephone) ?? c.telephone, email_contact: prompt("Email", c.email_contact) ?? c.email_contact });
+      } else if ((a === "reinitialiser" || a === "desactiver") && !confirm(`Confirmer pour ${c.nom} ?`)) return;
+      await appeler(body);
+    };
+  </script>
 </body>
+
 </html>
