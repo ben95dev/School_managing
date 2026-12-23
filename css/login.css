@@ -1,0 +1,11 @@
+.defile{overflow:hidden;white-space:nowrap;width:100%;font-weight:800;font-size:1.25rem;padding:8px 0}
+.defile span{display:inline-block;padding-left:0;animation:defile 14s linear infinite}
+@keyframes defile{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.defile{white-space:normal}.defile span{animation:none}}
+.profils{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.profils button{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 8px;border:2px solid #dbe2f5;border-radius:16px;background:#fff;color:#1a4be0;font:inherit;cursor:pointer}
+.profils button:hover,.profils button:focus-visible{border-color:#1a4be0;background:#eef2ff}
+.profils svg{width:32px;height:32px}
+.retour{background:none;border:0;padding:0;color:#1a4be0;font:inherit;text-decoration:underline;cursor:pointer}
+#nom-ecole{font-weight:800;font-size:1.2rem;color:#1a4be0;text-align:center}
+#nom-ecole:empty{display:none}

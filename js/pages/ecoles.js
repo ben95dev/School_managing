@@ -6,7 +6,7 @@ const sigle = nom => initials(nom.replace(/\b(les|la|le|des|de|du)\b/gi, " "));
 function creerEcole(d) {
   const code = d.code.trim().toUpperCase();
   if (racine.ecoles.some(x => x.etab.code === code)) return null;
-  const admin = { login: `ADM-${code}-001`, mdp: randomPwd(), nom: "Administrateur", role: "admin", tel: "", email: "" };
+  const admin = { login: `ADM-${code}-001`, mdp: randomPwd(), nom: "Administrateur", role: "admin", mdpTemp: true, tel: "", email: "" };
   racine.ecoles.push({ etab: { id: uid(), nom: d.nom.trim(), ville: d.ville.trim(), code, actif: true }, annee: db.annee, seq: 0, seqRecu: 0, seqPers: 0, limite: null,
     staff: [admin], classes: [], students: [], grades: [], payments: [], bulletins: [], activites: [] });
   save();
@@ -34,10 +34,22 @@ function formEcole(d) {
       render(); showAccount({ matricule: admin.login, mdp: admin.mdp }, "Établissement créé", "à l’administrateur de l’école");
     });
 }
+// Garde l’identifiant existant, ou crée le compte si l’école n’a pas d’administrateur
+function reinitialiser(d) {
+  openModal("Réinitialiser les identifiants", `<p>Un mot de passe temporaire sera créé pour l’administrateur de ${esc(d.etab.nom)}. L’ancien ne fonctionnera plus, et le compte sera débloqué et réactivé.</p>`, () => {
+    let a = d.staff.find(x => x.role === "admin");
+    if (!a) { a = { login: `ADM-${d.etab.code}-001`, nom: "Administrateur", role: "admin", tel: "", email: "" }; d.staff.push(a); }
+    Object.assign(a, { mdp: randomPwd(), mdpTemp: true, bloque: false, desactive: false });
+    d.activites.unshift({ id: uid(), date: today(), heure: maintenant(), texte: `Identifiants administrateur réinitialisés : ${a.login}`, type: "personnel", auteur: Auth.user().nom });
+    save(); showAccount({ matricule: a.login, mdp: a.mdp }, "Nouveaux identifiants", "à l’administrateur de l’école");
+  }, "Réinitialiser");
+}
 function fiche(id) {
   const d = racine.ecoles.find(x => x.etab.id === id), e = d.etab;
   openModal(esc(e.nom), `<dl class="fiche"><dt>Quartier, ville</dt><dd>${esc(e.ville)}</dd><dt>Code</dt><dd>${esc(e.code)}</dd><dt>Élèves</dt><dd>${effectif(d)}</dd><dt>Personnel</dt><dd>${d.staff.length}</dd><dt>Statut</dt><dd>${e.actif ? "Actif" : "En pause"}</dd></dl>
-    <div class="acts"><button type="button" class="btn" id="e-open">Ouvrir</button><button type="button" class="btn ghost" id="e-edit">Modifier</button><button type="button" class="btn ghost" id="e-pause">${e.actif ? "Mettre en pause" : "Réactiver"}</button></div>`, null);
+    <div class="acts"><button type="button" class="btn" id="e-open">Ouvrir</button><button type="button" class="btn ghost" id="e-edit">Modifier</button><button type="button" class="btn ghost" id="e-pause">${e.actif ? "Mettre en pause" : "Réactiver"}</button></div>
+    <button type="button" class="btn ghost block" id="e-reset" style="margin-top:10px">Réinitialiser les identifiants de l’administrateur</button>`, null);
+  $("#e-reset").onclick = () => { closeModal(); reinitialiser(d); };
   $("#e-open").onclick = () => Auth.changerEcole(id);
   $("#e-edit").onclick = () => { closeModal(); formEcole(d); };
   $("#e-pause").onclick = () => {

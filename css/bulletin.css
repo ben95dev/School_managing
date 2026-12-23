@@ -1,0 +1,20 @@
+.bul{--encre:#14285c;--or:#b08a2e;background:#fff;color:#111a33;font-family:"Source Serif 4",Georgia,serif;border:4px double var(--encre);padding:24px;margin-top:12px}
+.bul header{text-align:center;border-bottom:2px solid var(--or);padding-bottom:10px}
+.bul header p{margin:0}
+.bul h2{color:var(--encre);margin:4px 0;font-size:1.5rem}
+.bul h3{color:var(--encre);margin:14px 0 8px;text-align:center;font-size:1.15rem}
+.bul .ident{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-bottom:12px}
+.bul .tw{overflow-x:auto}
+.bul table{width:100%;border-collapse:collapse;font-size:.95rem}
+.bul th,.bul td{border:1px solid var(--encre);padding:6px 8px;text-align:center}
+.bul th{background:var(--encre);color:#fff}
+.bul td:first-child{text-align:left}
+.bul tfoot td{font-weight:700;background:#eef1f8}
+.bul .echec{color:#a3131f;font-weight:700}
+.bul .res{display:grid;grid-template-columns:repeat(4,1fr);border:2px solid var(--encre);margin-top:14px;text-align:center}
+.bul .res div{padding:8px}
+.bul .res div+div{border-left:1px solid var(--encre)}
+.bul .res b{display:block;font-size:1.35rem;color:var(--encre)}
+.bul .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px;text-align:center}
+.bul .sign div{border-top:1px solid #111a33;padding-top:4px;margin-top:48px}
+@media print{@page{size:A4;margin:10mm}.bul{margin:0;padding:8mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bul .tw{overflow:visible}}

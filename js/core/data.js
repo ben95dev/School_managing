@@ -3,7 +3,21 @@ const NIVEAUX = ["6e", "5e", "4e", "3e", "2nde", "1re", "Tle"]; // ordre des cla
 const SEUIL = 10; // moyenne minimale conseillée pour passer
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = n => Math.round(n).toLocaleString("fr-FR") + " BIF";
+// Ces monnaies s’écrivent sans centimes
+const SANS_CENTIMES = ["BIF", "RWF", "UGX", "DJF"];
+const symbole = dv => dv === "USD" ? "$" : dv;
+const fmt = (n, dv = "BIF") => n.toLocaleString("fr-FR", { maximumFractionDigits: SANS_CENTIMES.includes(dv) ? 0 : 2 }) + " " + symbole(dv);
+const DEVISES = [["BIF", "Franc burundais (BIF)"], ["RWF", "Franc rwandais (RWF)"], ["CDF", "Franc congolais (CDF)"], ["KES", "Shilling kényan (KES)"],
+  ["TZS", "Shilling tanzanien (TZS)"], ["UGX", "Shilling ougandais (UGX)"], ["SOS", "Shilling somalien (SOS)"], ["SSP", "Livre sud-soudanaise (SSP)"],
+  ["ETB", "Birr éthiopien (ETB)"], ["DJF", "Franc djiboutien (DJF)"], ["ERN", "Nakfa érythréen (ERN)"], ["USD", "Dollar américain ($)"]];
+const devDe = s => (s && classeDef(s.niveau, s.section)?.devise) || "BIF";
+const devP = p => p.devise || "BIF";
+// Total séparé par monnaie : on n’additionne jamais des BIF et des dollars
+function total(liste, montant, devise) {
+  const t = {};
+  liste.forEach(x => t[devise(x)] = (t[devise(x)] || 0) + montant(x));
+  return Object.entries(t).filter(x => x[1]).map(([dv, n]) => fmt(n, dv)).join(" + ") || fmt(0);
+}
 const uid = () => Math.random().toString(36).slice(2, 9);
 const p2 = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
@@ -97,7 +111,7 @@ const classes = () => [...new Set(actifs().map(classe))].sort();
 // Crée l’élève et son compte : l’identifiant (matricule) ne change plus jusqu’à la fin des études
 function newStudent(d) {
   const s = { id: uid(), ...d, statut: "actif",
-    matricule: `${db.etab.code}${db.annee.slice(2, 4)}-${String(++db.seq).padStart(4, "0")}`, mdp: randomPwd() };
+    matricule: `${db.etab.code}${db.annee.slice(2, 4)}-${String(++db.seq).padStart(4, "0")}`, mdp: randomPwd(), mdpTemp: true };
   db.students.push(s);
   journal(`Nouvel élève inscrit : ${s.prenom} ${s.nom} (${classe(s)})`, "eleve");
   return s;
@@ -105,12 +119,38 @@ function newStudent(d) {
 
 /* ----- Notes, paiements, bulletins (par année scolaire) ----- */
 const gradesOf = (sid, a = db.annee) => db.grades.filter(g => g.sid === sid && g.annee === a);
-function avg(sid, a = db.annee) {
-  const g = gradesOf(sid, a), c = g.reduce((t, x) => t + x.coef, 0);
-  return c ? g.reduce((t, x) => t + x.note * x.coef, 0) / c : null;
+// periode : 1, 2 ou 3 pour un trimestre ; 0 pour l’année. Seules les notes validées comptent.
+function moyennesParMatiere(sid, periode, a = db.annee) {
+  const m = {};
+  gradesOf(sid, a).filter(g => g.valide && (!periode || trimestreDe(g.date) === periode)).forEach(g => {
+    const x = m[g.matiere] = m[g.matiere] || { somme: 0, poids: 0, coef: 0 };
+    x.somme += g.note * g.coef; x.poids += g.coef; x.coef = Math.max(x.coef, g.coef);
+  });
+  return Object.entries(m).map(([nom, x]) => ({ nom, coef: x.coef, note: x.somme / x.poids }));
 }
-const paid = (sid, a = db.annee) => db.payments.filter(p => p.sid === sid && p.annee === a).reduce((t, p) => t + p.montant, 0);
-const due = sid => { const s = byId(sid); return s && s.statut === "actif" ? Math.max(0, fraisDe(s) - paid(sid)) : 0; };
+// Moyenne annuelle : moyenne des trimestres qui ont des notes, chacun comptant autant
+function avg(sid, periode = 0, a = db.annee) {
+  if (!periode) {
+    const t = [1, 2, 3].map(k => avg(sid, k, a)).filter(v => v != null);
+    return t.length ? t.reduce((x, y) => x + y, 0) / t.length : null;
+  }
+  const l = moyennesParMatiere(sid, periode, a), c = l.reduce((t, x) => t + x.coef, 0);
+  return c ? l.reduce((t, x) => t + x.note * x.coef, 0) / c : null;
+}
+const pourcent = m => (m * 5).toFixed(1).replace(".", ",") + " %";
+function rangClasse(s, periode = 0) {
+  const m = avg(s.id, periode);
+  return m == null ? null : 1 + actifs().filter(x => classe(x) === classe(s) && (avg(x.id, periode) ?? -1) > m + 1e-9).length;
+}
+const rangTexte = r => r ? r + (r === 1 ? "er" : "e") : "–";
+// Meilleur(s) élève(s) de tout l’établissement sur l’année (ex æquo compris)
+function meilleurs() {
+  const l = actifs().map(s => ({ s, m: avg(s.id) })).filter(x => x.m != null), max = Math.max(...l.map(x => x.m));
+  return l.filter(x => x.m > max - 1e-9);
+}
+const carteMeilleurs = () => meilleurs().map(x => `<div class="fcard"><h3>${icon("cap", 20)} Meilleur élève de l’établissement</h3><p><b>${esc(x.s.nom)} ${esc(x.s.prenom)}</b> (${esc(classe(x.s))}) : <b>${pourcent(x.m)}</b></p></div>`).join("");
+const paid = (sid, a = db.annee) => db.payments.filter(p => p.sid === sid && p.annee === a && devP(p) === devDe(byId(sid))).reduce((t, p) => t + p.montant, 0);
+const due = sid => { const s = byId(sid); return s && s.statut === "actif" ? Math.max(0, Math.round((fraisDe(s) - paid(sid)) * 100) / 100) : 0; };
 const bulletinOf = (sid, a = db.annee) => db.bulletins.find(b => b.sid === sid && b.annee === a);
 const studentOptions = () => actifs().map(s => [s.id, `${s.nom} ${s.prenom} (${classe(s)})`]);
 const datalist = (id, items) => `<datalist id="${id}">${items.map(i => `<option value="${esc(i)}">`).join("")}</datalist>`;
@@ -156,6 +196,12 @@ const avaColor = s => AVA[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVA.
 // Dates provisoires des trimestres (à rendre modifiables dans « Gestion des trimestres »)
 function trimestres() {
   const y = Number(db.annee.slice(0, 4)), D = s => new Date(s + "T00:00:00");
+  if (db.trims) return db.trims.map((t, i) => ({ nom: ["1er Trimestre", "2ème Trimestre", "3ème Trimestre"][i], debut: D(t.debut), fin: D(t.fin) }));
+  if (db.debut && db.fin) { // dates choisies par l’école : trois périodes de même durée
+    const a = D(db.debut), jours = Math.round((D(db.fin) - a) / 864e5) + 1;
+    const jour = n => new Date(a.getFullYear(), a.getMonth(), a.getDate() + n);
+    return ["1er Trimestre", "2ème Trimestre", "3ème Trimestre"].map((nom, i) => ({ nom, debut: jour(Math.round(i * jours / 3)), fin: jour(Math.round((i + 1) * jours / 3) - 1) }));
+  }
   return [["1er Trimestre", `${y}-09-07`, `${y}-12-18`], ["2ème Trimestre", `${y + 1}-01-04`, `${y + 1}-03-26`], ["3ème Trimestre", `${y + 1}-04-19`, `${y + 1}-06-18`]]
     .map(([nom, a, b]) => ({ nom, debut: D(a), fin: D(b) }));
 }
@@ -179,7 +225,7 @@ function journal(texte, type = "info") {
 }
 
 /* ----- Paiements ----- */
-function newPayment(d) { const p = { id: uid(), annee: db.annee, ...d }; p.recu = numRecu(db, p.date); db.payments.push(p); journal(`Paiement de ${fmt(p.montant)} : ${nameOf(p.sid)} (${p.recu})`, "paiement"); return p; }
+function newPayment(d) { const p = { id: uid(), annee: db.annee, devise: devDe(byId(d.sid)), ...d }; p.recu = numRecu(db, p.date); db.payments.push(p); journal(`Paiement de ${fmt(p.montant, p.devise)} : ${nameOf(p.sid)} (${p.recu})`, "paiement"); return p; }
 // Date limite de paiement : réglable par l’admin, par défaut la fin du 1er trimestre
 const limitePaiement = () => { if (db.limite) return db.limite; const f = trimestres()[0].fin; return `${f.getFullYear()}-${p2(f.getMonth() + 1)}-${p2(f.getDate())}`; };
 // "paye" : frais soldés, "attente" : reste à payer dans les délais, "retard" : reste à payer après la date limite, "sans" : frais non définis

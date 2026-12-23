@@ -3,7 +3,7 @@ const TUILES = ["#1A4BE0", "#7A3DFF", "#12A58A", "#F08A24"];
 const ACT = { eleve: ["users", "#1A4BE0"], paiement: ["money", "#12805C"], classe: ["book", "#7A3DFF"], bulletin: ["doc", "#F08A24"], personnel: ["user", "#E8457A"], info: ["bell", "#5E6B94"] };
 $("main").insertAdjacentHTML("afterbegin", `<section class="hero">
   <div class="hero-top"><img class="logo" src="../assets/images/logo.svg" alt="">${Auth.avatar(u)}</div>
-  <h1>Bonjour, ${esc(u.nom)}</h1><p>${esc(db.etab.nom)}</p>
+  <h1>Bonjour, ${esc(u.nom)}</h1><p class="ecole-nom">${esc(db.etab.nom)}</p>
   <p class="loc">${icon("pin", 16)} ${esc(db.etab.ville)}</p>
   <img class="bld" src="../assets/images/ecole.svg" alt="">
 </section>`);
@@ -19,17 +19,18 @@ function render() {
   const reste = t.statut === "En cours" ? `${t.reste} jour${t.reste > 1 ? "s" : ""} restant${t.reste > 1 ? "s" : ""}` : t.statut === "À venir" ? `Débute dans ${t.jusqua} jour${t.jusqua > 1 ? "s" : ""}` : "Année terminée";
   let stats = carte("users", "#E3EAFF", "#1A4BE0", act.length, "Élèves", annee);
   if (finances) {
-    const encaisse = db.payments.filter(p => p.annee === db.annee).reduce((a, p) => a + p.montant, 0);
-    const att = act.filter(s => statutPaiement(s) === "attente"), ret = act.filter(s => statutPaiement(s) === "retard"), som = l => l.reduce((a, s) => a + due(s.id), 0);
-    stats += carte("money", "#DDF7EA", "#12805C", fmt(encaisse), "Paiements reçus", annee)
-      + carte("clock", "#FFF1D6", "#9A5B00", fmt(som(att)), "Paiements en attente", `${att.length} élève${att.length > 1 ? "s" : ""}`, "#9A5B00")
-      + carte("bell", "#FDE6E2", "#C23A2B", fmt(som(ret)), "Paiements en retard", `${ret.length} élève${ret.length > 1 ? "s" : ""}`, "#C23A2B");
+    const encaisse = total(db.payments.filter(p => p.annee === db.annee), p => p.montant, devP);
+    const att = act.filter(s => statutPaiement(s) === "attente"), ret = act.filter(s => statutPaiement(s) === "retard"), som = l => total(l, s => due(s.id), devDe);
+    stats += carte("money", "#DDF7EA", "#12805C", encaisse, "Paiements reçus", annee)
+      + carte("clock", "#FFF1D6", "#9A5B00", som(att), "Paiements en attente", `${att.length} élève${att.length > 1 ? "s" : ""}`, "#9A5B00")
+      + carte("bell", "#FDE6E2", "#C23A2B", som(ret), "Paiements en retard", `${ret.length} élève${ret.length > 1 ? "s" : ""}`, "#C23A2B");
   } else stats += carte("book", "#EFE3FF", "#7A3DFF", cl.length, "Classes", annee);
   const activites = (Auth.can("eleves") || finances) ? `<div class="sec"><h2>Dernières activités</h2></div><div class="fcard" style="margin-top:0"><ul class="plist">${
     db.activites.slice(0, 6).map(a => { const [ic, col] = ACT[a.type] || ACT.info;
       return `<li><span class="tile sm" style="background:${col}">${icon(ic, 18)}</span><div><b>${esc(a.texte)}</b><small>${a.date === today() ? "Aujourd’hui" : dateLong(a.date)} • ${esc(a.heure)}${a.auteur ? " • " + esc(a.auteur) : ""}</small></div></li>`; }).join("")
     || '<li class="muted">Aucune activité pour le moment.</li>'}</ul></div>` : "";
   $("#view").innerHTML = `<div class="stats">${stats}</div>
+  ${carteMeilleurs()}
   ${Auth.can("eleves") ? `<a class="cta" href="eleves.html"><span class="ci">${icon("users", 26)}</span><div><b>Élèves</b><span>Gérer les élèves</span></div><span class="go">${icon("chev", 18)}</span></a>` : ""}
   ${u.super ? `<a class="cta" href="ecoles.html" style="background:linear-gradient(90deg,#5B21B6,#7A3DFF)"><span class="ci">${icon("cap", 26)}</span><div><b>Écoles du réseau</b><span>Gérer les établissements</span></div><span class="go">${icon("chev", 18)}</span></a>` : ""}
   <div class="sec"><h2>Mes classes</h2>${Auth.can("eleves") ? `<a href="eleves.html">Tout voir ›</a>` : ""}</div>
