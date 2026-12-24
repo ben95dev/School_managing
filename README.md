@@ -28,7 +28,8 @@ gestion-scolaire/
 
 ## Fonctionnement (plusieurs écoles)
 
-- **Super admin** : le compte créé au premier lancement (défini dans `SUPER_DEFAUT`, `js/core/data.js`) voit toutes les écoles du réseau (page *Écoles du réseau*, via le menu du compte), peut créer un établissement (un compte administrateur est créé pour lui), le mettre en pause et l’ouvrir.
+- **Vue 3** : les pages Connexion, Notes, Écoles, Espace élève, Élèves, Classes, Bulletins, Bulletin, Tableau de bord, Paiements, Reçu, Historique, Rapports, Inscription, Administration en ligne, le menu et les fenêtres utilisent Vue (chargé par CDN, sans installation).
+- **Connexion** : les profils Super admin, Admin et Personnel se connectent avec leur compte Supabase. Les comptes se créent dans « Administration en ligne ». Les classes, élèves, notes et bulletins sont dans Supabase (script `07_eleves_notes.sql`). Les paiements et reçus aussi (script `08_paiements.sql`). Les photos et activités restent pour l’instant dans le navigateur.
 - **Choix de l’établissement** puis **connexion** : chaque école a son bandeau de connexion personnalisé.
 - **Rôles** : administrateur (tout), comptable (paiements, historique, rapports), secrétaire (élèves, paiements), enseignant (notes), élève (son espace). Les comptes du personnel se créent dans *Gestion du personnel* (menu du compte, administrateur).
 - **Paiements** : *Payé*, *En attente* (reste à payer avant la date limite) ou *En retard* (après la date limite, réglable dans la page Classes). Chaque paiement génère un reçu numéroté (ex. `RP-2026-0001`).

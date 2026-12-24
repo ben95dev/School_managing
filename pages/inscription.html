@@ -36,67 +36,47 @@
 </head>
 
 <body>
-  <p><a href="login.html">← Retour à la connexion</a></p>
-  <h1>Inscription en ligne</h1>
-  <section id="lire" class="fcard">
-    <h2>À lire avant de faire la demande</h2>
-    <ol>
-      <li>La demande peut être faite par un parent ou par l’élève.</li>
-      <li>Préparez le nom, la date de naissance, la classe souhaitée, l’école précédente et un numéro de téléphone.</li>
-      <li>Documents à apporter à l’école : extrait d’acte de naissance, bulletins précédents, certificat de scolarité ou
-        de transfert, deux photos passeport, carnet de vaccination, copie de la carte d’identité du parent.</li>
-      <li>Envoyer la demande ne garantit pas l’admission. L’école l’examine puis vous contacte.</li>
-      <li>Vous ne pourrez pas relire votre demande après l’envoi.</li>
-    </ol>
-    <label><input type="checkbox" id="lu">J’ai lu et compris ces informations.</label>
-    <button type="button" class="btn block" id="continuer" disabled>Faire la demande</button>
-  </section>
-  <form id="f" class="fcard" hidden>
-    <label>Qui fait la demande ?<select name="demandeur">
-        <option value="parent">Un parent, pour son enfant</option>
-        <option value="eleve">L’élève lui-même</option>
-      </select></label>
-    <label>École<select name="ecole_id" required>
-        <option value="">Choisissez l’école</option>
-      </select></label>
-    <label>Nom de l’élève<input name="eleve_nom" required minlength="2" maxlength="80"></label>
-    <label>Prénom de l’élève<input name="eleve_prenom" required minlength="2" maxlength="80"></label>
-    <label>Date de naissance<input name="naissance" type="date" required></label>
-    <label>Sexe<select name="sexe">
-        <option value="F">Fille</option>
-        <option value="M">Garçon</option>
-      </select></label>
-    <label>Classe souhaitée<input name="classe_souhaitee" required maxlength="40" placeholder="Ex. : 1ère A"></label>
-    <label>École précédente<input name="ancienne_ecole" maxlength="120"></label>
-    <label>Nom du parent ou tuteur<input name="parent_nom" required minlength="2" maxlength="120"></label>
-    <label>Téléphone du parent<input name="telephone" type="tel" required minlength="6" maxlength="30"></label>
-    <label>Email (facultatif)<input name="email" type="email" maxlength="120"></label>
-    <label><input type="checkbox" required>J’accepte que l’école utilise ces informations pour traiter
-      l’inscription.</label>
-    <button class="btn block">Envoyer la demande</button>
-  </form>
-  <p id="msg" role="status"></p>
+  <div id="app"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script>
     const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { persistSession: false } });
-    const f = document.getElementById("f"), msg = t => document.getElementById("msg").textContent = t;
-    sb.from("ecoles").select("id, nom, ville").eq("actif", true).order("nom").then(({ data, error }) => {
-      if (error || !data.length) return msg("Aucune école n’est disponible pour le moment.");
-      data.forEach(e => f.ecole_id.add(new Option(`${e.nom} ${e.ville}`, e.id)));
-    });
-    const lu = document.getElementById("lu"), continuer = document.getElementById("continuer");
-    lu.checked = false;
-    lu.onchange = () => continuer.disabled = !lu.checked;
-    continuer.onclick = () => { document.getElementById("lire").hidden = true; f.hidden = false; scrollTo(0, 0); };
-    f.onsubmit = async e => {
-      e.preventDefault();
-      const bouton = f.querySelector("button"); bouton.disabled = true;
-      const { error } = await sb.from("inscriptions").insert(Object.fromEntries([...new FormData(f)].filter(x => x[0] !== "on")));
-      bouton.disabled = false;
-      if (error) return msg("La demande n’a pas été envoyée. Vérifiez les champs et réessayez.");
-      f.reset(); msg("Demande envoyée. L’école vous contactera par téléphone.");
-    };
+    const vide = () => ({ demandeur: "parent", ecole_id: "", eleve_nom: "", eleve_prenom: "", naissance: "", sexe: "F", classe_souhaitee: "", ancienne_ecole: "", parent_nom: "", telephone: "", email: "" });
+    Vue.createApp({
+      data: () => ({ lu: false, formulaire: false, ecoles: [], d: vide(), accord: false, message: "", occupe: false,
+        champs: [["eleve_nom", "Nom de l’élève"], ["eleve_prenom", "Prénom de l’élève"], ["naissance", "Date de naissance", "date"], ["classe_souhaitee", "Classe souhaitée"], ["ancienne_ecole", "École précédente"], ["parent_nom", "Nom du parent ou tuteur"], ["telephone", "Téléphone du parent", "tel"], ["email", "Email (facultatif)", "email"]] }),
+      async mounted() {
+        const { data, error } = await sb.from("ecoles").select("id, nom, ville").eq("actif", true).order("nom");
+        if (error || !data.length) this.message = "Aucune école n’est disponible pour le moment."; else this.ecoles = data;
+      },
+      methods: {
+        continuer() { this.formulaire = true; scrollTo(0, 0); },
+        async envoyer() {
+          this.occupe = true;
+          const { error } = await sb.from("inscriptions").insert({ ...this.d });
+          this.occupe = false;
+          if (error) return this.message = "La demande n’a pas été envoyée. Vérifiez les champs et réessayez.";
+          this.d = vide(); this.accord = false; this.message = "Demande envoyée. L’école vous contactera par téléphone.";
+        }
+      },
+      template: `
+        <p><a href="login.html">← Retour à la connexion</a></p><h1>Inscription en ligne</h1>
+        <section id="lire" class="fcard" v-if="!formulaire"><h2>À lire avant de faire la demande</h2>
+          <ol><li>La demande peut être faite par un parent ou par l’élève.</li><li>Préparez le nom, la date de naissance, la classe souhaitée, l’école précédente et un numéro de téléphone.</li>
+          <li>Documents à apporter à l’école : extrait d’acte de naissance, bulletins précédents, certificat de scolarité ou de transfert, deux photos passeport, carnet de vaccination, copie de la carte d’identité du parent.</li>
+          <li>Envoyer la demande ne garantit pas l’admission. L’école l’examine puis vous contacte.</li><li>Vous ne pourrez pas relire votre demande après l’envoi.</li></ol>
+          <label><input type="checkbox" id="lu" v-model="lu">J’ai lu et compris ces informations.</label>
+          <button type="button" class="btn block" id="continuer" :disabled="!lu" @click="continuer">Faire la demande</button></section>
+        <form class="fcard" v-else @submit.prevent="envoyer">
+          <label>Qui fait la demande ?<select v-model="d.demandeur"><option value="parent">Un parent, pour son enfant</option><option value="eleve">L’élève lui-même</option></select></label>
+          <label>École<select name="ecole_id" v-model="d.ecole_id" required><option value="">Choisissez l’école</option><option v-for="e in ecoles" :key="e.id" :value="e.id">{{ e.nom }} {{ e.ville }}</option></select></label>
+          <label>Sexe<select v-model="d.sexe"><option value="F">Fille</option><option value="M">Garçon</option></select></label>
+          <label v-for="[k, t, type] in champs" :key="k">{{ t }}<input :name="k" v-model="d[k]" :type="type || 'text'" :required="!['ancienne_ecole', 'email'].includes(k)" :minlength="k === 'telephone' ? 6 : (['eleve_nom', 'eleve_prenom', 'parent_nom'].includes(k) ? 2 : null)" :maxlength="k === 'telephone' ? 30 : (k === 'classe_souhaitee' ? 40 : (['eleve_nom', 'eleve_prenom'].includes(k) ? 80 : 120))"></label>
+          <label><input type="checkbox" v-model="accord" required>J’accepte que l’école utilise ces informations pour traiter l’inscription.</label>
+          <button class="btn block" :disabled="occupe">Envoyer la demande</button></form>
+        <p id="msg" role="status">{{ message }}</p>`
+    }).mount("#app");
   </script>
 </body>
 

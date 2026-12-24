@@ -1,39 +1,5 @@
 Auth.guard("eleves");
 const qc = new URLSearchParams(location.search).get("c");
-let fClasse = qc && classes().includes(qc) ? qc : "", fQuery = "", montre = false;
-const zone = () => montre ? liste() : "";
-
-function filtres() {
-  const q = fQuery.toLowerCase();
-  return db.students.filter(s =>
-    (fClasse === "__dip" ? s.statut !== "actif" : s.statut === "actif" && (!fClasse || classe(s) === fClasse)) &&
-    `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q));
-}
-function badgeEleve(s) {
-  if (s.statut !== "actif") return `<span class="badge off">Diplômé</span>`;
-  const st = Auth.can("paiements") ? statutPaiement(s) : "sans";
-  return `<span class="badge ${{ paye: "", attente: "wait", retard: "nb", sans: "" }[st]}">${{ paye: "Payé", attente: "En attente", retard: "En retard", sans: "Inscrit" }[st]}</span>`;
-}
-function liste() {
-  const l = filtres();
-  if (!l.length) return `<p class="empty">Aucun élève trouvé. Ajoutez le premier avec « Ajouter un élève ».</p>`;
-  return l.map(s => {
-    const on = s.statut === "actif", nm = `${s.nom} ${s.prenom}`;
-    return `<button class="row-card stu" data-act="fiche" data-id="${s.id}"><span class="ava" style="background:${avaColor(nm)}">${s.photo ? `<img src="${esc(s.photo)}" alt="">` : esc(initials(nm))}</span>
-      <div><b>${esc(nm)}</b><small>${icon("cap", 15)} ${on ? esc(classe(s)) : "Diplômé"} • Matricule : ${esc(s.matricule)}</small></div>
-      ${badgeEleve(s)}${icon("chev", 18)}</button>`;
-  }).join("");
-}
-function render() {
-  const chip = (c, label, ic = "") => `<button class="chip ${fClasse === c ? "on" : ""}" data-act="chip" data-c="${esc(c)}">${ic}${label}</button>`;
-  $("#view").innerHTML = `${Auth.sousNav("eleves")}<div class="search">${icon("search", 20)}<input id="q" type="search" placeholder="Rechercher par nom ou matricule…" value="${esc(fQuery)}" aria-label="Rechercher un élève"></div>
-  <div class="chips">${chip("", "Tous", icon("users", 18))}${classes().map(c => chip(c, esc(c))).join("")}${chip("__dip", "Diplômés")}</div>
-  <div class="counters"><div><b>${actifs().length}</b><small>Élèves</small></div><div><b>${classes().length}</b><small>Classes</small></div>
-    <div><b>${fClasse === "__dip" ? "Diplômés" : esc(fClasse) || "Toutes"}</b><small>Classe sélectionnée</small></div></div>
-  <button class="btn ghost block" data-act="liste" aria-expanded="${montre}">${montre ? "Masquer la liste" : "Liste des élèves"}</button>
-  <div id="list">${zone()}</div>
-  <button class="btn block" data-act="add">${icon("plus", 20)} Ajouter un élève</button>`;
-}
 function fiche(s) {
   const on = s.statut === "actif", a = avg(s.id), d = due(s.id);
   openModal(esc(`${s.nom} ${s.prenom}`), `<dl class="fiche">
@@ -43,7 +9,11 @@ function fiche(s) {
     <div class="acts"><button type="button" class="btn ghost" id="f-edit">Modifier</button>${on ? '<button type="button" class="btn ghost" id="f-pwd">Réinitialiser les identifiants</button>' : ""}${Auth.user().role === "admin" ? `<button type="button" class="btn ghost" id="f-bloc">${s.bloque ? "Débloquer" : "Bloquer"}</button>` : ""}<button type="button" class="btn danger ghost" id="f-del">Supprimer</button></div>`, null);
   $("#f-edit").onclick = () => { closeModal(); form(s); };
   if (on) $("#f-pwd").onclick = () => { closeModal(); nouveauMdp(s.id); };
-  if ($("#f-bloc")) $("#f-bloc").onclick = () => { closeModal(); s.bloque = !s.bloque; journal(`Compte ${s.bloque ? "bloqué" : "débloqué"} : ${nameOf(s.id)}`, "eleve"); save(); render(); toast(s.bloque ? "Compte bloqué." : "Compte débloqué."); };
+  if ($("#f-bloc")) $("#f-bloc").onclick = async () => {
+    closeModal();
+    if (!await serveur({ action: "bloquer", id: s.profilId })) return;
+    s.bloque = !s.bloque; journal(`Compte ${s.bloque ? "bloqué" : "débloqué"} : ${nameOf(s.id)}`, "eleve"); ecrireLocal(); render(); toast(s.bloque ? "Compte bloqué." : "Compte débloqué.");
+  };
   $("#f-del").onclick = () => { closeModal(); supprimer(s.id); };
 }
 // Liste à adapter selon les exigences de l’école
@@ -57,7 +27,7 @@ function form(s = {}) {
      ${selectField("Classe", "cid", classesTriees().map(c => [c.id, `${classe(c)} — ${c.frais > 0 ? fmt(c.frais, c.devise) : "frais non définis"}`]), cur ? cur.id : "")}
      <div class="row">${field("Date de naissance", "naissance", s.naissance, "date", "required")}${selectField("Sexe", "sexe", [["F", "Fille"], ["M", "Garçon"]], s.sexe)}</div>
      ${field("Lieu de naissance", "lieu", s.lieu)}${field("Adresse", "adresse", s.adresse)}${field("École précédente", "ancienne", s.ancienne)}
-     <p><b>Documents reçus</b></p>${DOCUMENTS.map((x, i) => `<label><input type="checkbox" name="doc${i}" ${(s.docs || []).includes(x) ? "checked" : ""}> ${x}</label>`).join("")}
+     <p><b>Documents reçus</b></p>${DOCUMENTS.map((x, i) => coche(x, "doc" + i, (s.docs || []).includes(x))).join("")}
      ${field("Nom du parent", "parent", s.parent)}${field("Téléphone", "tel", s.tel, "tel")}
      <p class="muted"><small>Les frais de scolarité sont ceux de la classe choisie.</small></p>`,
     d => {
@@ -65,28 +35,72 @@ function form(s = {}) {
       d.docs = DOCUMENTS.filter((x, i) => d["doc" + i]); DOCUMENTS.forEach((x, i) => delete d["doc" + i]);
       if (edit && (c.devise || "BIF") !== devDe(s) && db.payments.some(p => p.sid === s.id && p.annee === db.annee)) return toast("Impossible : cet élève a déjà payé dans une autre monnaie.", true);
       if (edit) { Object.assign(s, d); save(); render(); toast("Élève modifié."); }
-      else { const n = newStudent(d); save(); render(); showAccount(n, "Compte de l’élève créé"); }
+      else creerEleve(d, c);
     });
+}
+async function creerEleve(d, c) {
+  toast("Création en cours…");
+  const { nom, prenom, niveau, section, ...details } = d;
+  const r = await serveur({ action: "creer_eleve", ecole_id: db.etab.id, classe_id: c.id, nom: nom.trim(), prenom: prenom.trim(), details });
+  if (!r) return;
+  journal(`Nouvel élève inscrit : ${prenom} ${nom} (${classe(c)})`, "eleve"); ecrireLocal();
+  await charger(); render(); showAccount({ matricule: r.identifiant, mdp: r.motDePasse }, "Compte de l’élève créé");
 }
 function nouveauMdp(id) {
   openModal("Nouveau mot de passe", `<p>Générer un nouveau mot de passe pour ${esc(nameOf(id))} ? L’ancien ne fonctionnera plus.</p>`,
-    () => { const s = byId(id); s.mdp = randomPwd(); s.mdpTemp = true; journal(`Identifiants réinitialisés : ${nameOf(s.id)}`, "eleve"); save(); showAccount(s, "Nouveau mot de passe"); }, "Générer");
+    async () => {
+      const r = await serveur({ action: "reinitialiser", id: byId(id).profilId });
+      if (!r) return;
+      journal(`Identifiants réinitialisés : ${nameOf(id)}`, "eleve"); ecrireLocal(); showAccount({ matricule: r.identifiant, mdp: r.motDePasse }, "Nouveau mot de passe");
+    }, "Générer");
 }
 function supprimer(id) {
-  confirmDelete(`Supprimer ${esc(nameOf(id))}, son compte, ses notes, ses bulletins et ses paiements ?`, () => {
-    journal(`Élève supprimé : ${nameOf(id)}`, "eleve");
-    db.students = db.students.filter(s => s.id !== id);
-    ["grades", "payments", "bulletins"].forEach(k => db[k] = db[k].filter(x => x.sid !== id));
-  });
+  openModal("Confirmer la suppression", `<p>Supprimer ${esc(nameOf(id))}, son compte, ses notes et ses bulletins ? Un élève qui a des paiements ne peut pas être supprimé.</p>`, async () => {
+    const nom = nameOf(id);
+    if (!await serveur({ action: "supprimer_eleve", id })) return;
+    db.payments = db.payments.filter(x => x.sid !== id);
+    journal(`Élève supprimé : ${nom}`, "eleve"); ecrireLocal();
+    await charger(); render(); toast("Supprimé.");
+  }, "Supprimer", true);
 }
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-act]"); if (!b) return;
-  const a = b.dataset.act;
-  if (a === "add") form();
-  if (a === "fiche") fiche(byId(b.dataset.id));
-  if (a === "chip") { fClasse = b.dataset.c; render(); }
-  if (a === "liste") { montre = !montre; if (!montre) { fClasse = ""; fQuery = ""; } render(); }
-  if (a === "all") { e.preventDefault(); fClasse = ""; fQuery = ""; render(); }
-});
-document.addEventListener("input", e => { if (e.target.id === "q") { fQuery = e.target.value; $("#list").innerHTML = zone(); } });
-render();
+const lire = () => ({ eleves: db.students.filter(x => !x.anonyme).map(x => ({ ...x })), liste: classes(), nbActifs: actifs().length });
+const page = Vue.createApp({
+  components: { SousNav },
+  data: () => ({ ...lire(), fClasse: qc && classes().includes(qc) ? qc : "", q: "", montre: false }),
+  computed: {
+    filtres() {
+      const q = this.q.toLowerCase(), c = this.fClasse;
+      return this.eleves.filter(s => (c === "__dip" ? s.statut !== "actif" : s.statut === "actif" && (!c || classe(s) === c)) &&
+        `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q));
+    }
+  },
+  methods: {
+    maj() { Object.assign(this, lire()); },
+    basculer() { this.montre = !this.montre; if (!this.montre) { this.fClasse = ""; this.q = ""; } },
+    badge(s) {
+      if (s.statut !== "actif") return ["off", "Diplômé"];
+      const st = Auth.can("paiements") ? statutPaiement(s) : "sans";
+      return { paye: ["", "Payé"], attente: ["wait", "En attente"], retard: ["nb", "En retard"], sans: ["", "Inscrit"] }[st];
+    },
+    ouvrir: id => fiche(byId(id)), ajouter: () => form(), nav: () => Auth.sousNav("eleves"),
+    ic: (n, t) => icon(n, t), couleur: s => avaColor(`${s.nom} ${s.prenom}`), sigle: s => initials(`${s.nom} ${s.prenom}`), nomClasse: s => classe(s)
+  },
+  template: `
+    <SousNav page="eleves"></SousNav>
+    <div class="search"><span v-html="ic('search', 20)"></span><input id="q" type="search" v-model="q" placeholder="Rechercher par nom ou matricule…" aria-label="Rechercher un élève"></div>
+    <div class="chips"><button class="chip" :class="{ on: fClasse === '' }" @click="fClasse = ''"><span v-html="ic('users', 18)"></span>Tous</button>
+      <button class="chip" v-for="c in liste" :key="c" :class="{ on: fClasse === c }" @click="fClasse = c">{{ c }}</button>
+      <button class="chip" :class="{ on: fClasse === '__dip' }" @click="fClasse = '__dip'">Diplômés</button></div>
+    <div class="counters"><div><b>{{ nbActifs }}</b><small>Élèves</small></div><div><b>{{ liste.length }}</b><small>Classes</small></div>
+      <div><b>{{ fClasse === '__dip' ? 'Diplômés' : fClasse || 'Toutes' }}</b><small>Classe sélectionnée</small></div></div>
+    <button class="btn ghost block" data-act="liste" :aria-expanded="montre" @click="basculer">{{ montre ? 'Masquer la liste' : 'Liste des élèves' }}</button>
+    <div id="list" v-if="montre">
+      <button class="row-card stu" v-for="s in filtres" :key="s.id" @click="ouvrir(s.id)">
+        <span class="ava" :style="{ background: couleur(s) }"><img v-if="s.photo" :src="s.photo" alt=""><template v-else>{{ sigle(s) }}</template></span>
+        <div><b>{{ s.nom }} {{ s.prenom }}</b><small><span v-html="ic('cap', 15)"></span> {{ s.statut === 'actif' ? nomClasse(s) : 'Diplômé' }} • Matricule : {{ s.matricule }}</small></div>
+        <span class="badge" :class="badge(s)[0]">{{ badge(s)[1] }}</span><span v-html="ic('chev', 18)"></span></button>
+      <p class="empty" v-if="!filtres.length">Aucun élève trouvé. Ajoutez le premier avec « Ajouter un élève ».</p>
+    </div>
+    <button class="btn block" data-act="add" @click="ajouter"><span v-html="ic('plus', 20)"></span> Ajouter un élève</button>`
+}).mount("#view");
+function render() { page.maj(); }

@@ -24,31 +24,6 @@ const SESSION = "gestion-scolaire-session";
 const Auth = {
   user() { try { return JSON.parse(sessionStorage.getItem(SESSION)); } catch (e) { return null; } },
   home() { const u = this.user(); return u && u.role === "eleve" ? "espace.html" : "tableau.html"; },
-  // type = "personnel" ou "eleve" (onglet choisi). Retourne "" si la connexion réussit, sinon le message d’erreur.
-  login(login, mdp, type) {
-    const id = login.toLowerCase();
-    const sup = racine.supers.find(x => x.login.toLowerCase() === id && x.mdp === mdp);
-    let u;
-    if (sup) u = { login: sup.login, nom: sup.nom, role: "admin", super: true };
-    else {
-      if (type !== "super" && !db.etab.actif) return "Cet établissement est en pause. Contactez l’administration du réseau.";
-      u = db.staff.find(x => x.login.toLowerCase() === id && x.mdp === mdp);
-      if (!u) {
-        const s = db.students.find(x => x.matricule.toLowerCase() === id && x.mdp === mdp);
-        if (!s) return "Identifiant ou mot de passe incorrect.";
-        if (s.statut !== "actif") return "Vos études dans cet établissement sont terminées : ce compte est fermé.";
-        u = { login: s.matricule, nom: `${s.prenom} ${s.nom}`, role: "eleve", sid: s.id };
-      }
-    }
-    const compte = sup || db.staff.find(x => x.login.toLowerCase() === id) || db.students.find(x => x.matricule.toLowerCase() === id);
-    if (compte && compte.desactive) return "Ce compte est désactivé.";
-    if (compte && compte.bloque) return "Ce compte est bloqué. Contactez l’administrateur.";
-    const profil = u.super ? "super" : u.role === "eleve" ? "eleve" : u.role === "admin" ? "admin" : "personnel";
-    if (type !== profil) return "Ce compte ne correspond pas à ce profil. Revenez choisir le bon bouton.";
-    try { sessionStorage.setItem(SESSION, JSON.stringify({ login: u.login, nom: u.nom, role: u.role, sid: u.sid, super: !!u.super, eid: db.etab.id })); }
-    catch (e) { return "Impossible d’ouvrir la session dans ce navigateur."; }
-    return "";
-  },
   logout() { try { sessionStorage.removeItem(SESSION); } catch (e) {} location.href = "login.html"; },
   can(page) {
     const u = this.user();
@@ -96,29 +71,6 @@ const Auth = {
     $("#m-pwd").onclick = () => { closeModal(); Auth.changePassword(); };
     $("#m-out").onclick = () => Auth.logout();
   },
-  changePassword() {
-    const u = this.user();
-    const rec = u.super ? racine.supers.find(x => x.login === u.login) : u.role === "eleve" ? byId(u.sid) : db.staff.find(x => x.login === u.login);
-    openModal("Changer mon mot de passe",
-      `${field("Mot de passe actuel", "ancien", "", "password", "required")}${field("Nouveau mot de passe (6 caractères minimum)", "nouveau", "", "password", 'required minlength="6"')}`,
-      d => {
-        if (!rec || d.ancien !== rec.mdp) return toast("Le mot de passe actuel est incorrect.", true);
-        rec.mdp = d.nouveau; save(); toast("Mot de passe modifié.");
-      }, "Changer");
-  },
-  // Après une création ou une réinitialisation, l’utilisateur choisit son propre mot de passe
-  forcerMdp(rec) {
-    document.body.innerHTML = `<main><form class="fcard" id="fm"><h3>Choisissez votre mot de passe</h3><p>Le mot de passe temporaire doit être remplacé avant de continuer.</p>
-      ${field("Nouveau mot de passe (8 caractères minimum)", "a", "", "password", 'required minlength="8"')}${field("Confirmez le mot de passe", "b", "", "password", 'required minlength="8"')}
-      <p class="msg" id="em" role="alert"></p><button class="btn block">Enregistrer mon mot de passe</button></form></main>`;
-    $("#fm").onsubmit = e => {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(e.target));
-      if (d.a !== d.b) return $("#em").textContent = "Les deux mots de passe sont différents.";
-      if (d.a === rec.mdp) return $("#em").textContent = "Choisissez un mot de passe différent du mot de passe temporaire.";
-      rec.mdp = d.a; delete rec.mdpTemp; save(); location.reload();
-    };
-  },
   // Onglets d’une section : Élèves / Classes, ou Nouveau / Historique / Rapports
   sousNav(page) {
     const g = ["eleves", "classes"].includes(page) ? [["eleves", "Élèves"], ["classes", "Classes"]] : [["paiements", "Nouveau"], ["historique", "Historique"], ["rapports", "Rapports"]];
@@ -135,13 +87,22 @@ const Auth = {
     }
     const rec = u.super ? racine.supers.find(x => x.login === u.login) : u.role === "eleve" ? byId(u.sid) : db.staff.find(x => x.login === u.login);
     if (!rec || rec.bloque || rec.desactive) { this.logout(); throw new Error("Compte indisponible"); }
-    if (rec.mdpTemp) { this.forcerMdp(rec); throw new Error("Mot de passe à définir"); }
     if (!this.can(page)) { location.replace(this.home()); throw new Error("Accès refusé"); }
     const sous = SOUS[page], actif = sous ? sous[0] : page, titre = sous ? sous[1] : PAGES.find(x => x[0] === page)[3];
-    document.getElementById("side").innerHTML =
-      `<div class="brand"><img src="../assets/images/logo.svg" alt="">School Management</div>
-       <nav class="tabs">${PAGES.filter(x => this.can(x[0])).map(x => `<a href="${x[0]}.html" class="${x[0] === actif ? "on" : ""}">${icon(x[2])}<span>${x[1]}</span></a>`).join("")}</nav>`;
-    if (page !== "tableau") document.querySelector("main").insertAdjacentHTML("afterbegin", this.header(titre));
+    const auth = this, liens = PAGES.filter(x => this.can(x[0]));
+    Vue.createApp({
+      data: () => ({ liens, actif }), methods: { ic: n => icon(n) },
+      template: `<div class="brand"><img src="../assets/images/logo.svg" alt="">School Management</div>
+        <nav class="tabs"><a v-for="x in liens" :key="x[0]" :href="x[0] + '.html'" :class="{ on: x[0] === actif }"><span v-html="ic(x[2])"></span><span>{{ x[1] }}</span></a></nav>`
+    }).mount("#side");
+    if (page !== "tableau") {
+      const zone = document.createElement("div");
+      document.querySelector("main").prepend(zone);
+      Vue.createApp({
+        data: () => ({ titre, etab: db.etab }), methods: { avatar: () => auth.avatar(u) },
+        template: `<header class="top"><img class="logo" src="../assets/images/logo.svg" alt=""><div><h1>{{ titre }}</h1><p>{{ etab.nom }}<br>{{ etab.ville }}</p></div><span v-html="avatar()"></span></header>`
+      }).mount(zone);
+    }
     return u;
   }
 };

@@ -1,20 +1,4 @@
 const direction = Auth.guard("bulletins").role === "admin";
-function render() {
-  const list = actifs(), manque = list.filter(s => !bulletinOf(s.id)).length;
-  const rows = list.length ? list.map(s => {
-    const m = avg(s.id), b = bulletinOf(s.id);
-    return `<tr><td><b>${esc(s.nom)}</b> ${esc(s.prenom)}<small>${esc(s.matricule)}</small></td><td>${esc(classe(s))}</td><td>${m == null ? "–" : `${m.toFixed(2)} (${pourcent(m)}), ${rangTexte(rangClasse(s))}`}</td>
-      <td>${b ? `<span class="${b.decision === "admis" ? "ok" : "bad"}">${b.decision === "admis" ? "Admis" : "Redouble"}</span>` : "À valider"}</td>
-      <td class="act"><a href="bulletin.html?sid=${s.id}">Voir le bulletin</a> ${!direction ? "" : m == null ? "Aucune note validée" : `<button data-act="val" data-id="${s.id}">${b ? "Modifier" : "Valider le bulletin"}</button>`}</td></tr>`;
-  }).join("") : `<tr><td colspan="5" class="empty">Aucun élève actif.</td></tr>`;
-  $("#view").innerHTML = `<p class="sub">Année scolaire ${esc(db.annee)}. Un élève admis passe dans la classe suivante à la clôture, avec le même compte.</p>
-  <div class="toolbar" ${direction ? "" : 'style="display:none"'}><button class="btn" data-act="close" ${manque || !list.length ? "disabled" : ""}>Clôturer l’année et ouvrir ${esc(nextAnnee(db.annee))}</button></div>
-  ${manque ? `<p class="sub">${manque} bulletin(s) restent à valider avant la clôture.</p>` : ""}
-  ${carteMeilleurs()}
-  <div class="scroll"><table><thead><tr><th>Élève</th><th>Classe</th><th>Moyenne annuelle</th><th>Décision</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-  <h3 class="section">Archives des années terminées</h3>
-  ${(db.archives || []).map((a, i) => `<button class="btn ghost block" data-act="archive" data-n="${i}" style="margin-bottom:8px">Année ${esc(a.annee)}</button>`).join("") || '<p class="empty">Aucune archive. La première sera créée à la clôture de l’année.</p>'}`;
-}
 function valider(s) {
   const m = avg(s.id), b = bulletinOf(s.id), dernier = NIVEAUX.indexOf(s.niveau) === NIVEAUX.length - 1;
   openModal("Valider le bulletin",
@@ -40,23 +24,38 @@ function voirArchive(a) {
     <button type="button" class="btn block" id="csv">Télécharger (Excel)</button>`, null);
   $("#csv").onclick = () => telecharger(`archives-${a.annee}.csv`, [COLONNES, ...a.lignes].map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\n"));
 }
-function cloturer() {
+// La clôture est faite par la base en une seule opération
+async function cloturer() {
   archiver();
-  let p = 0, r = 0, f = 0; const crees = new Set();
-  actifs().forEach(s => {
-    const b = bulletinOf(s.id), i = NIVEAUX.indexOf(s.niveau);
-    if (!b || b.decision === "redouble" || i < 0) { r++; return; }
-    if (i + 1 < NIVEAUX.length) { s.niveau = NIVEAUX[i + 1]; p++; if (assurerClasse(s.niveau, s.section)) crees.add(classe(s)); }
-    else { s.statut = "diplome"; s.sortie = db.annee; f++; }
-  });
-  journal(`Année ${db.annee} clôturée`, "bulletin"); db.annee = nextAnnee(db.annee); db.debut = db.fin = db.limite = null; db.trims = db.trimsSuivants || null; db.trimsSuivants = null;
-  save(); render();
-  toast(`Année ouverte : ${p} passage(s), ${r} redoublement(s), ${f} fin(s) d’études.${crees.size ? ` Classes créées sans frais : ${[...crees].join(", ")} (à renseigner).` : ""}`);
+  await file;
+  const { error } = await sbSite.rpc("cloturer_annee", { e: db.etab.id, lignes: db.archives[0].lignes });
+  if (error) { toast(error.message, true); await charger(); return render(); }
+  journal(`Année ${db.annee} clôturée`, "bulletin"); ecrireLocal();
+  await charger(); render();
+  toast("Nouvelle année ouverte. Vérifiez les frais des classes créées.");
 }
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
-  if (b.dataset.act === "archive") voirArchive(db.archives[Number(b.dataset.n)]);
-  if (b.dataset.act === "val") valider(byId(b.dataset.id));
-  if (b.dataset.act === "close") openModal("Clôturer l’année", `<p>Les élèves admis passent dans la classe suivante, les autres redoublent, et les admis du dernier niveau terminent leurs études (compte fermé). Les notes de l’année restent dans l’historique. Cette action est définitive.</p>`, cloturer, "Clôturer l’année", true);
-});
-render();
+const donnees = () => ({ annee: db.annee, suivante: nextAnnee(db.annee), meilleurs: carteMeilleurs(), archives: (db.archives || []).map(a => a.annee),
+  lignes: actifs().map(s => { const m = avg(s.id); return { id: s.id, nom: s.nom, prenom: s.prenom, matricule: s.matricule, classe: classe(s), m, moyenne: m == null ? "–" : `${m.toFixed(2)} (${pourcent(m)}), ${rangTexte(rangClasse(s))}`, decision: bulletinOf(s.id)?.decision }; }) });
+const page = Vue.createApp({
+  data: () => ({ ...donnees(), direction }),
+  computed: { manque() { return this.lignes.filter(l => !l.decision).length; } },
+  methods: {
+    maj() { Object.assign(this, donnees()); },
+    valider: id => valider(byId(id)), archive: i => voirArchive(db.archives[i]),
+    cloturer: () => openModal("Clôturer l’année", `<p>Les élèves admis passent dans la classe suivante, les autres redoublent, et les admis du dernier niveau terminent leurs études (compte fermé). Les notes de l’année restent dans l’historique. Cette action est définitive.</p>`, cloturer, "Clôturer l’année", true)
+  },
+  template: `
+    <p class="sub">Année scolaire {{ annee }}. Un élève admis passe dans la classe suivante à la clôture, avec le même compte.</p>
+    <div class="toolbar" v-if="direction"><button class="btn" :disabled="manque > 0 || !lignes.length" @click="cloturer">Clôturer l’année et ouvrir {{ suivante }}</button></div>
+    <p class="sub" v-if="manque">{{ manque }} bulletin(s) restent à valider avant la clôture.</p>
+    <div v-html="meilleurs"></div>
+    <div class="scroll"><table><thead><tr><th>Élève</th><th>Classe</th><th>Moyenne annuelle</th><th>Décision</th><th></th></tr></thead><tbody>
+      <tr v-for="l in lignes" :key="l.id"><td><b>{{ l.nom }}</b> {{ l.prenom }}<small>{{ l.matricule }}</small></td><td>{{ l.classe }}</td><td>{{ l.moyenne }}</td>
+        <td><span v-if="l.decision" :class="l.decision === 'admis' ? 'ok' : 'bad'">{{ l.decision === 'admis' ? 'Admis' : 'Redouble' }}</span><template v-else>À valider</template></td>
+        <td class="act"><a :href="'bulletin.html?sid=' + l.id">Voir le bulletin</a> <template v-if="direction"><button v-if="l.m != null" data-act="val" @click="valider(l.id)">{{ l.decision ? 'Modifier' : 'Valider le bulletin' }}</button><template v-else>Aucune note validée</template></template></td></tr>
+      <tr v-if="!lignes.length"><td colspan="5" class="empty">Aucun élève actif.</td></tr></tbody></table></div>
+    <h3 class="section">Archives des années terminées</h3>
+    <button class="btn ghost block" v-for="(a, i) in archives" :key="a" @click="archive(i)" style="margin-bottom:8px">Année {{ a }}</button>
+    <p class="empty" v-if="!archives.length">Aucune archive. La première sera créée à la clôture de l’année.</p>`
+}).mount("#view");
+function render() { page.maj(); }

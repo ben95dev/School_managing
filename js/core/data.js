@@ -18,7 +18,9 @@ function total(liste, montant, devise) {
   liste.forEach(x => t[devise(x)] = (t[devise(x)] || 0) + montant(x));
   return Object.entries(t).filter(x => x[1]).map(([dv, n]) => fmt(n, dv)).join(" + ") || fmt(0);
 }
-const uid = () => Math.random().toString(36).slice(2, 9);
+// randomUUID n'existe qu'en https ou sur localhost : ce calcul marche aussi depuis un téléphone sur le réseau local
+const uid = () => crypto.randomUUID ? crypto.randomUUID()
+  : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 const p2 = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const maintenant = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -32,13 +34,10 @@ function randomPwd() {
 }
 
 function seed() {
-  // Comptes par défaut. Les mots de passe peuvent ensuite être modifiés par chaque utilisateur.
-  const eleve = { id: uid(), nom: "Test", prenom: "Élève", niveau: "6e", section: "A", parent: "", tel: "",
-    matricule: "EB766345", mdp: "123456", statut: "actif" };
   return {
     etab: { id: "e1", nom: "École Les Hirondelles Rohero", ville: "Rohero, Bujumbura", code: "HOR", actif: true }, annee: "2026-2027", seq: 0, seqRecu: 0,
     staff: [], activites: [], seqPers: 0, limite: null,
-    classes: [{ id: uid(), niveau: "6e", section: "A", frais: 0 }], students: [eleve], grades: [], payments: [], bulletins: []
+    classes: [{ id: uid(), niveau: "6e", section: "A", frais: 0 }], students: [], grades: [], payments: [], bulletins: []
   };
 }
 const MODES_ANCIENS = { "Virement bancaire": "Banque", "Mobile money": "Mobile Money" };
@@ -63,12 +62,11 @@ function completer(d) { // champs ajoutés au fil des versions
   migrer(d);
   d.etab.id = d.etab.id || uid();
   if (d.etab.actif === undefined) d.etab.actif = true;
-  if (!d.etab.ville) { d.etab.nom = "École Les Hirondelles Rohero"; d.etab.ville = "Rohero, Bujumbura"; }
+  if (!d.etab.ville && !d.etab.enLigne) { d.etab.nom = "École Les Hirondelles Rohero"; d.etab.ville = "Rohero, Bujumbura"; }
   d.staff = d.staff || []; d.activites = d.activites || []; d.seqPers = d.seqPers || 0;
   if (d.limite === undefined) d.limite = null;
   return d;
 }
-const SUPER_DEFAUT = { login: "IB686057", mdp: "Ir68605786#", nom: "Administrateur" };
 // racine = { supers : comptes du réseau, ecoles : données de chaque établissement }
 function chargerRacine() {
   const garder = x => { try { localStorage.setItem(KEY, JSON.stringify(x)); } catch (e) {} return x; };
@@ -79,10 +77,10 @@ function chargerRacine() {
     if (a) { // une seule école : l’ancien administrateur devient super admin du réseau
       const d = JSON.parse(a), admins = (d.staff || []).filter(x => x.role === "admin");
       d.etab.id = "e1"; d.staff = (d.staff || []).filter(x => x.role !== "admin");
-      return garder({ supers: admins.length ? admins.map(x => ({ login: x.login, mdp: x.mdp, nom: x.nom })) : [{ ...SUPER_DEFAUT }], ecoles: [completer(d)] });
+      return garder({ supers: admins.length ? admins.map(x => ({ login: x.login, mdp: x.mdp, nom: x.nom })) : [], ecoles: [completer(d)] });
     }
   } catch (e) {}
-  return garder({ supers: [{ ...SUPER_DEFAUT }], ecoles: [completer(seed())] });
+  return garder({ supers: [], ecoles: [completer(seed())] });
 }
 let racine = chargerRacine(), db = null;
 // db = données de l’établissement courant (celui de la session, sinon le dernier choisi à la connexion)
@@ -130,6 +128,8 @@ function moyennesParMatiere(sid, periode, a = db.annee) {
 }
 // Moyenne annuelle : moyenne des trimestres qui ont des notes, chacun comptant autant
 function avg(sid, periode = 0, a = db.annee) {
+  const anonyme = periode && byId(sid)?.moy;
+  if (anonyme) return anonyme[periode] ?? null;
   if (!periode) {
     const t = [1, 2, 3].map(k => avg(sid, k, a)).filter(v => v != null);
     return t.length ? t.reduce((x, y) => x + y, 0) / t.length : null;
@@ -244,26 +244,67 @@ function toast(msg, bad = false) {
   t.textContent = msg; t.className = bad ? "bad" : "";
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.textContent = "", 3200);
 }
+// Les champs sont décrits ici puis dessinés par des composants Vue dans la fenêtre.
+// JSON.stringify échappe le caractère \u0001 : un texte saisi ne peut pas imiter un champ.
+const champ = d => `\u0001${JSON.stringify(d)}\u0001`;
 function field(label, name, val = "", type = "text", extra = "") {
-  return `<label>${label}<input name="${name}" type="${type}" value="${esc(val)}" ${extra}></label>`;
+  const t = document.createElement("template"); t.innerHTML = `<input ${extra}>`;
+  const attrs = Object.fromEntries([...t.content.firstChild.attributes].map(a => [a.name, a.value]));
+  return champ({ genre: "saisie", label, name, val: val ?? "", type, attrs });
 }
 function selectField(label, name, options, val = "") {
-  return `<label>${label}<select name="${name}">${options.map(o => {
-    const [v, t] = Array.isArray(o) ? o : [o, o];
-    return `<option value="${esc(v)}" ${v === val ? "selected" : ""}>${esc(t)}</option>`;
-  }).join("")}</select></label>`;
+  return champ({ genre: "choix", label, name, val: val ?? "", options: options.map(o => Array.isArray(o) ? o : [o, o]) });
 }
-function closeModal() { const m = $("#modal"); if (m) { m.hidden = true; m.innerHTML = ""; } }
+const coche = (label, name, val) => champ({ genre: "coche", label, name, val: !!val });
+
+const Champ = {
+  props: ["c", "valeurs"],
+  template: `
+    <label v-if="c.genre === 'coche'"><input type="checkbox" :name="c.name" v-model="valeurs[c.name]"> {{ c.label }}</label>
+    <label v-else>{{ c.label }}<select v-if="c.genre === 'choix'" :name="c.name" v-model="valeurs[c.name]"><option v-for="[v, t] in c.options" :key="v" :value="v">{{ t }}</option></select>
+      <input v-else v-bind="c.attrs" :name="c.name" :type="c.type" :value="valeurs[c.name]" @input="valeurs[c.name] = $event.target.value"></label>`
+};
+// Découpe le contenu en textes, champs et rangées de champs
+function decouper(body) {
+  const blocs = [], valeurs = {};
+  const lire = texte => { const d = JSON.parse(texte); valeurs[d.name] = d.genre === "choix" && !d.options.some(o => o[0] === d.val) ? d.options[0]?.[0] ?? "" : d.val; return d; };
+  body.split(/(<div class="row">(?:\u0001[^\u0001]*\u0001)+<\/div>|\u0001[^\u0001]*\u0001)/).forEach(m => {
+    if (m.startsWith('<div class="row">\u0001')) blocs.push({ rangee: m.split("\u0001").filter((x, i) => i % 2).map(lire) });
+    else if (m.startsWith("\u0001")) blocs.push({ champ: lire(m.slice(1, -1)) });
+    else if (m.trim()) blocs.push({ html: m });
+  });
+  return { blocs, valeurs };
+}
+
+// Fenêtre de saisie en Vue 3. Le contenu des champs est préparé par field() et selectField()
+let fenetre = null;
+function closeModal() {
+  if (fenetre) { fenetre.unmount(); fenetre = null; }
+  const m = $("#modal"); if (m) { m.hidden = true; m.innerHTML = ""; }
+}
 function openModal(title, body, onSubmit, label = "Enregistrer", danger = false) {
+  closeModal();
   const m = $("#modal");
-  const btns = onSubmit
-    ? `<button type="button" class="btn ghost" id="cancel">Annuler</button><button class="btn ${danger ? "danger" : ""}">${label}</button>`
-    : `<button type="button" class="btn ghost" id="cancel">Fermer</button>`;
-  m.innerHTML = `<form><h3>${title}</h3>${body}<div class="btns">${btns}</div></form>`;
   m.hidden = false;
+  fenetre = Vue.createApp({
+    components: { Champ },
+    data: () => ({ title, ...decouper(body), label, danger, saisie: !!onSubmit }),
+    methods: {
+      fermer: () => closeModal(),
+      envoyer() {
+        if (!onSubmit) return;
+        // Comme un formulaire : une case non cochée est absente, une case cochée vaut "on"
+        const d = Object.fromEntries(Object.entries(this.valeurs).filter(x => x[1] !== false).map(([k, v]) => [k, v === true ? "on" : String(v)]));
+        closeModal(); onSubmit(d);
+      }
+    },
+    template: `<form @submit.prevent="envoyer"><h3 v-html="title"></h3>
+      <template v-for="(b, i) in blocs" :key="i"><div v-if="b.html" v-html="b.html"></div><Champ v-else-if="b.champ" :c="b.champ" :valeurs="valeurs"></Champ>
+        <div v-else class="row"><Champ v-for="c in b.rangee" :key="c.name" :c="c" :valeurs="valeurs"></Champ></div></template>
+      <div class="btns"><button type="button" class="btn ghost" id="cancel" @click="fermer">{{ saisie ? 'Annuler' : 'Fermer' }}</button><button class="btn" :class="{ danger }" v-if="saisie">{{ label }}</button></div></form>`
+  });
+  fenetre.mount(m);
   const f = m.querySelector("form");
-  f.onsubmit = e => { e.preventDefault(); if (!onSubmit) return; const d = Object.fromEntries(new FormData(f)); closeModal(); onSubmit(d); };
-  $("#cancel").onclick = closeModal;
   (f.querySelector("input,select") || f.querySelector("button")).focus();
 }
 function confirmDelete(text, fn) {

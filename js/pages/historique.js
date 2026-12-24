@@ -1,38 +1,9 @@
 Auth.guard("historique");
-let fClasse = "", fQuery = "", onglet = "tous";
 const ETIQ = { paye: "Payé", attente: "En attente", retard: "En retard", sans: "Sans frais" };
 const CLS = { paye: "", attente: "wait", retard: "nb", sans: "off" };
 
-const base = () => { const q = fQuery.toLowerCase(); return actifs().filter(s => (!fClasse || classe(s) === fClasse) && `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q)); };
-const visibles = () => base().filter(s => onglet === "tous" || statutPaiement(s) === onglet);
 const paiementsDe = id => db.payments.filter(p => p.sid === id && p.annee === db.annee).sort((a, b) => (b.date + b.heure).localeCompare(a.date + a.heure));
 const somme = l => total(l, s => due(s.id), devDe);
-
-function liste() {
-  const l = visibles();
-  if (!l.length) return `<p class="empty">Aucun élève dans cette liste.</p>`;
-  return l.map(s => {
-    const nm = `${s.nom} ${s.prenom}`, st = statutPaiement(s), ps = paiementsDe(s.id), nonSolde = st === "attente" || st === "retard";
-    const info = ps.length ? `Dernier paiement : ${dateLong(ps[0].date)}` : "Aucun paiement";
-    const droite = `<span class="badge ${CLS[st]}">${ETIQ[st]}</span><b>${fmt(nonSolde ? due(s.id) : paid(s.id), devDe(s))}</b>${nonSolde ? `<button class="remind" data-act="remind" data-id="${s.id}">${icon("bell", 15)} Rappeler</button>` : ""}`;
-    return `<div class="row-card" role="button" tabindex="0" data-act="ps" data-id="${s.id}"><span class="ava" style="background:${avaColor(nm)}">${esc(initials(nm))}</span>
-      <div><b>${esc(nm)}</b><small>${esc(classe(s))} • ${info}</small></div><div class="rc-r">${droite}</div></div>`;
-  }).join("");
-}
-function render() {
-  const b = base(), P = b.filter(s => statutPaiement(s) === "paye"), A = b.filter(s => statutPaiement(s) === "attente"), R = b.filter(s => statutPaiement(s) === "retard");
-  const tab = (k, t, n) => `<button class="st ${onglet === k ? "on" : ""}" data-act="tab" data-k="${k}">${t} <i>${n}</i></button>`;
-  $("#view").innerHTML = `${Auth.sousNav("historique")}
-  <div class="search">${icon("search", 20)}<input id="q" type="search" placeholder="Rechercher par nom ou matricule…" value="${esc(fQuery)}" aria-label="Rechercher un élève"></div>
-  <div class="filters"><div class="fld">${icon("users", 18)}<select id="fc" aria-label="Classe"><option value="">Toutes les classes</option>${classes().map(c => `<option ${c === fClasse ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div></div>
-  <div class="c3"><div class="kpi g"><small>${icon("check", 16)} Payé</small><b>${P.length}</b>élèves</div>
-    <div class="kpi y"><small>${icon("clock", 16)} En attente</small><b>${A.length}</b>${somme(A)}</div>
-    <div class="kpi r"><small>${icon("bell", 16)} En retard</small><b>${R.length}</b>${somme(R)}</div></div>
-  <p class="muted"><small>Date limite de paiement : ${dateLong(limitePaiement())}. Reste à recouvrer : ${somme(A.concat(R))}.</small></p>
-  <div class="sts">${tab("tous", "Tous", b.length)}${tab("paye", "Payé", P.length)}${tab("attente", "Attente", A.length)}${tab("retard", "Retard", R.length)}</div>
-  <div id="list">${liste()}</div>
-  <button class="btn block" data-act="export">${icon("download", 22)} Exporter la liste</button>`;
-}
 function detail(id) {
   const s = byId(id), ps = paiementsDe(id), nm = `${s.nom} ${s.prenom}`;
   openModal(esc(nm), `<dl class="fiche"><dt>Frais de l’année</dt><dd>${fraisDe(s) > 0 ? fmt(fraisDe(s), devDe(s)) : "Non définis"}</dd><dt>Déjà payé</dt><dd>${fmt(paid(id), devDe(s))}</dd><dt>Reste à payer</dt><dd class="${due(id) ? "bad" : "ok"}">${fraisDe(s) > 0 ? (due(id) ? fmt(due(id), devDe(s)) : "Soldé") : "–"}</dd></dl>
@@ -45,20 +16,33 @@ function rappeler(id) {
   const msg = `Bonjour, il reste ${fmt(due(id), devDe(s))} à régler pour les frais de scolarité de ${s.prenom} ${s.nom} (${db.etab.nom}). Merci.`;
   location.href = `sms:${s.tel.replace(/\s+/g, "")}?body=${encodeURIComponent(msg)}`;
 }
-function exporter() {
-  const c = v => `"${String(v).replace(/"/g, '""')}"`;
-  const lignes = visibles().map(s => [s.matricule, s.nom, s.prenom, classe(s), devDe(s), fraisDe(s), paid(s.id), due(s.id), ETIQ[statutPaiement(s)]].map(c).join(";"));
-  telecharger(`paiements-${db.annee}.csv`, [["Matricule", "Nom", "Prénom", "Classe", "Monnaie", "Frais", "Payé", "Reste", "Statut"].map(c).join(";"), ...lignes].join("\n"));
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-act]"); if (!b) return;
-  const a = b.dataset.act;
-  if (a === "tab") { onglet = b.dataset.k; render(); }
-  if (a === "remind") rappeler(b.dataset.id);
-  else if (a === "ps") detail(b.dataset.id);
-  if (a === "export") exporter();
-});
-document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); } });
-document.addEventListener("input", e => { if (e.target.id === "q") { fQuery = e.target.value; render(); $("#q").focus(); } });
-document.addEventListener("change", e => { if (e.target.id === "fc") { fClasse = e.target.value; render(); } });
-render();
+Vue.createApp({
+  components: { SousNav },
+  data: () => ({ fClasse: "", q: "", onglet: "tous", eleves: actifs(), liste: classes(), limite: dateLong(limitePaiement()), ETIQ, CLS }),
+  computed: {
+    base() { const q = this.q.toLowerCase(); return this.eleves.filter(s => (!this.fClasse || classe(s) === this.fClasse) && `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q)); },
+    groupes() { const g = { tous: this.base, paye: [], attente: [], retard: [], sans: [] }; this.base.forEach(s => g[statutPaiement(s)].push(s)); return g; },
+    visibles() { return this.groupes[this.onglet]; }
+  },
+  methods: { ...OUTILS, detail, rappeler, somme,
+    statut: s => statutPaiement(s),
+    info: s => { const p = paiementsDe(s.id)[0]; return p ? `Dernier paiement : ${dateLong(p.date)}` : "Aucun paiement"; },
+    montant(s) { return fmt(["attente", "retard"].includes(statutPaiement(s)) ? due(s.id) : paid(s.id), devDe(s)); },
+    exporter() {
+      const c = v => `"${String(v).replace(/"/g, '""')}"`;
+      const lignes = this.visibles.map(s => [s.matricule, s.nom, s.prenom, classe(s), devDe(s), fraisDe(s), paid(s.id), due(s.id), ETIQ[statutPaiement(s)]].map(c).join(";"));
+      telecharger(`paiements-${db.annee}.csv`, [["Matricule", "Nom", "Prénom", "Classe", "Monnaie", "Frais", "Payé", "Reste", "Statut"].map(c).join(";"), ...lignes].join("\n"));
+    }
+  },
+  template: `
+    <SousNav page="historique"></SousNav>
+    <div class="search"><span v-html="ic('search', 20)"></span><input type="search" v-model="q" placeholder="Rechercher par nom ou matricule…" aria-label="Rechercher un élève"></div>
+    <div class="filters"><div class="fld"><span v-html="ic('users', 18)"></span><select v-model="fClasse" aria-label="Classe"><option value="">Toutes les classes</option><option v-for="c in liste" :key="c">{{ c }}</option></select></div></div>
+    <div class="c3"><div class="kpi g"><small>Payé</small><b>{{ groupes.paye.length }}</b>élèves</div><div class="kpi y"><small>En attente</small><b>{{ groupes.attente.length }}</b>{{ somme(groupes.attente) }}</div><div class="kpi r"><small>En retard</small><b>{{ groupes.retard.length }}</b>{{ somme(groupes.retard) }}</div></div>
+    <p class="muted"><small>Date limite de paiement : {{ limite }}. Reste à recouvrer : {{ somme([...groupes.attente, ...groupes.retard]) }}.</small></p>
+    <div class="sts"><button class="st" v-for="(t, k) in { tous: 'Tous', paye: 'Payé', attente: 'Attente', retard: 'Retard' }" :key="k" :class="{ on: onglet === k }" @click="onglet = k">{{ t }} <i>{{ groupes[k].length }}</i></button></div>
+    <div class="row-card" role="button" tabindex="0" v-for="s in visibles" :key="s.id" @click="detail(s.id)" @keydown.enter="detail(s.id)"><span class="ava" :style="{ background: couleur(s) }">{{ sigle(s) }}</span><div><b>{{ nom(s) }}</b><small>{{ nomClasse(s) }} • {{ info(s) }}</small></div>
+      <div class="rc-r"><span class="badge" :class="CLS[statut(s)]">{{ ETIQ[statut(s)] }}</span><b>{{ montant(s) }}</b><button class="remind" v-if="['attente', 'retard'].includes(statut(s))" @click.stop="rappeler(s.id)">Rappeler</button></div></div>
+    <p class="empty" v-if="!visibles.length">Aucun élève dans cette liste.</p>
+    <button class="btn block" @click="exporter"><span v-html="ic('download', 22)"></span> Exporter la liste</button>`
+}).mount("#view");

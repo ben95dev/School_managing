@@ -40,127 +40,109 @@
 </head>
 
 <body>
-  <p><a href="login.html">← Retour à la connexion</a></p>
-  <h1>Administration en ligne</h1>
-  <p id="msg" role="status"></p>
-  <form id="login">
-    <input name="qui" placeholder="Identifiant (ex. : ADM-HOR-001) ou email" required>
-    <input name="password" type="password" placeholder="Mot de passe" required>
-    <button>Se connecter</button>
-  </form>
-  <form id="nouveau" class="fcard" hidden>
-    <h3>Choisissez votre mot de passe</h3>
-    <input name="a" type="password" minlength="8" placeholder="Nouveau mot de passe" required>
-    <input name="b" type="password" minlength="8" placeholder="Confirmez" required>
-    <button class="btn block">Enregistrer</button>
-  </form>
-  <div id="app" hidden>
-    <form id="ecole" class="fcard" hidden>
-      <h3>Créer une école</h3>
-      <input name="nom" placeholder="Nom de l’école" required>
-      <input name="ville" placeholder="Ville ou quartier">
-      <input name="code" placeholder="Code (ex. : HOR)" minlength="2" maxlength="6" required>
-      <button class="btn block">Créer l’école et son administrateur</button>
-    </form>
-    <form id="creer" class="fcard">
-      <h3>Créer un compte du personnel</h3>
-      <select name="ecole_id" aria-label="École"></select>
-      <select name="role" aria-label="Rôle">
-        <option value="secretaire">Secrétaire</option>
-        <option value="comptable">Comptable</option>
-        <option value="enseignant">Enseignant</option>
-      </select>
-      <input name="nom" placeholder="Nom complet" required>
-      <input name="telephone" placeholder="Téléphone">
-      <input name="email_contact" type="email" placeholder="Email de contact">
-      <button>Créer le compte</button>
-    </form>
-    <ul id="liste"></ul>
-    <h2>Demandes d’inscription</h2>
-    <ul id="demandes"></ul>
-  </div>
+  <div id="racine"></div>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script>
-    const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { persistSession: false } });
-    const $ = s => document.querySelector(s), msg = t => $("#msg").textContent = t;
-    const echap = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    let moi, comptes = [];
-    async function appeler(body, fonction = "gerer-comptes") {
-      const { data, error } = await sb.functions.invoke(fonction, { body });
-      if (error) { const d = await error.context?.json?.().catch(() => null); msg(d?.erreur || d?.message || error.message); return; }
-      msg(data.motDePasse ? `Identifiant : ${data.identifiant}\nMot de passe temporaire : ${data.motDePasse}\nNotez-le maintenant.` : "Enregistré.");
-      await charger();
-      return true;
-    }
-    async function charger() {
-      const { data, error } = await sb.from("profils").select("*").order("nom");
-      if (error) return msg(error.message);
-      comptes = data;
-      $("#liste").innerHTML = data.filter(c => c.id !== moi.id && c.role !== "super" && (moi.role === "super" || c.role !== "admin")).map(c => `<li data-id="${c.id}">
-    <b>${echap(c.nom)}</b> (${echap(c.identifiant)}, ${c.role})${c.bloque ? " — bloqué" : ""}${c.desactive ? " — désactivé" : ""}<br>
-    <button data-a="modifier">Modifier</button><button data-a="reinitialiser">Réinitialiser</button><button data-a="bloquer">${c.bloque ? "Débloquer" : "Bloquer"}</button>${!["admin", "eleve"].includes(c.role) ? `<button data-a="permission">${c.peut_modifier_notes ? "Retirer" : "Accorder"} la correction des notes</button>` : ""}<button data-a="desactiver">${c.desactive ? "Réactiver" : "Désactiver"}</button></li>`).join("");
-    }
-    $("#login").onsubmit = async e => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      const email = f.qui.includes("@") ? f.qui.trim() : f.qui.trim().toLowerCase() + "@ecole.example.com";
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
-      if (error) return msg("Connexion refusée : " + error.message);
-      moi = (await sb.from("profils").select("*").eq("id", data.user.id).single()).data;
-      if (!moi || !["super", "admin", "secretaire"].includes(moi.role)) return msg("Page réservée à l’administrateur.");
-      e.target.reset(); e.target.hidden = true;
-      if (moi.mdp_temporaire) { $("#nouveau").hidden = false; return msg("Remplacez votre mot de passe temporaire."); }
-      await ouvrir();
-    };
-    async function chargerEcoles() {
-      const { data } = await sb.from("ecoles").select("id, nom").order("nom");
-      $('[name="ecole_id"]').innerHTML = data.filter(x => moi.role === "super" || x.id === moi.ecole_id).map(x => `<option value="${x.id}">${echap(x.nom)}</option>`).join("");
-    }
-    async function ouvrir() {
-      $("#app").hidden = false; $("#ecole").hidden = moi.role !== "super"; msg("Connecté.");
-      const sec = moi.role === "secretaire";
-      $("#creer").hidden = sec; $("#liste").hidden = sec;
-      await chargerEcoles(); if (!sec) await charger();
-      await chargerDemandes();
-    }
-    async function chargerDemandes() {
-      const { data, error } = await sb.from("inscriptions").select("*, ecoles(nom)").order("cree_le", { ascending: false });
-      if (error) return msg(error.message);
-      $("#demandes").innerHTML = data.map(d => `<li data-id="${d.id}"><b>${echap(d.eleve_nom)} ${echap(d.eleve_prenom)}</b> (${d.sexe}, né(e) le ${d.naissance}) — ${echap(d.classe_souhaitee)}, ${echap(d.ecoles?.nom || "")}<br>
-    Parent : ${echap(d.parent_nom)}, ${echap(d.telephone)} ${echap(d.email)}<br>École précédente : ${echap(d.ancienne_ecole) || "–"} · <b>${d.statut}</b><br>
-    <button data-s="acceptee">Accepter</button><button data-s="refusee">Refuser</button></li>`).join("") || "<li>Aucune demande.</li>";
-    }
-    $("#nouveau").onsubmit = async e => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      if (f.a !== f.b) return msg("Les deux mots de passe sont différents.");
-      const { error } = await sb.functions.invoke("gerer-comptes", { body: { action: "mon_mdp", motDePasse: f.a } });
-      if (error) { const d = await error.context?.json?.().catch(() => null); return msg(d?.erreur || error.message); }
-      e.target.reset(); e.target.hidden = true; moi.mdp_temporaire = false; await ouvrir();
-    };
-    $("#ecole").onsubmit = async e => {
-      e.preventDefault();
-      const bouton = e.target.querySelector("button"); bouton.disabled = true;
-      if (await appeler(Object.fromEntries(new FormData(e.target)), "creer-ecole")) { e.target.reset(); await chargerEcoles(); }
-      bouton.disabled = false;
-    };
-    $("#creer").onsubmit = async e => { e.preventDefault(); await appeler({ action: "creer", ...Object.fromEntries(new FormData(e.target)) }); };
-    $("#demandes").onclick = async e => {
-      const s = e.target.dataset.s; if (!s) return;
-      const { error } = await sb.from("inscriptions").update({ statut: s }).eq("id", e.target.closest("li").dataset.id);
-      if (error) return msg(error.message);
-      msg("Enregistré."); await chargerDemandes();
-    };
-    $("#liste").onclick = async e => {
-      const a = e.target.dataset.a; if (!a) return;
-      const c = comptes.find(x => x.id === e.target.closest("li").dataset.id);
-      const body = { action: a, id: c.id };
-      if (a === "modifier") {
-        const nom = prompt("Nom complet", c.nom); if (nom === null) return;
-        Object.assign(body, { nom, telephone: prompt("Téléphone", c.telephone) ?? c.telephone, email_contact: prompt("Email", c.email_contact) ?? c.email_contact });
-      } else if ((a === "reinitialiser" || a === "desactiver") && !confirm(`Confirmer pour ${c.nom} ?`)) return;
-      await appeler(body);
-    };
+    const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { storage: window.sessionStorage } });
+    const ADMIS = ["super", "admin", "secretaire"];
+    const compteVide = () => ({ ecole_id: "", role: "secretaire", nom: "", telephone: "", email_contact: "" });
+    const erreurDe = async error => (await error.context?.json?.().catch(() => null))?.erreur || error.message;
+    Vue.createApp({
+      data: () => ({ etape: "login", moi: null, message: "", qui: "", password: "", a: "", b: "", ecole: { nom: "", ville: "", code: "" }, compte: compteVide(), ecoles: [], comptes: [], demandes: [], occupe: false }),
+      computed: {
+        secretaire() { return this.moi?.role === "secretaire"; },
+        visibles() { return this.comptes.filter(c => c.id !== this.moi.id && c.role !== "super" && (this.moi.role === "super" || c.role !== "admin")); }
+      },
+      async mounted() { // déjà connecté sur le site : pas besoin de saisir les identifiants une seconde fois
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) return;
+        const { data } = await sb.from("profils").select("*").eq("id", session.user.id).single();
+        if (data && !data.bloque && !data.desactive && !data.mdp_temporaire && ADMIS.includes(data.role)) { this.moi = data; await this.ouvrir(); }
+      },
+      methods: {
+        async connecter() {
+          const q = this.qui.trim(), email = q.includes("@") ? q : q.toLowerCase() + "@ecole.example.com";
+          const { data, error } = await sb.auth.signInWithPassword({ email, password: this.password });
+          if (error) return this.message = "Connexion refusée : " + error.message;
+          this.moi = (await sb.from("profils").select("*").eq("id", data.user.id).single()).data;
+          if (!this.moi || !ADMIS.includes(this.moi.role)) return this.message = "Page réservée à l’administrateur.";
+          this.password = "";
+          if (this.moi.mdp_temporaire) { this.etape = "nouveau"; return this.message = "Remplacez votre mot de passe temporaire."; }
+          await this.ouvrir();
+        },
+        async changer() {
+          if (this.a !== this.b) return this.message = "Les deux mots de passe sont différents.";
+          const { error } = await sb.functions.invoke("gerer-comptes", { body: { action: "mon_mdp", motDePasse: this.a } });
+          if (error) return this.message = await erreurDe(error);
+          this.moi.mdp_temporaire = false; await this.ouvrir();
+        },
+        async ouvrir() {
+          this.etape = "app"; this.message = "Connecté.";
+          await this.chargerEcoles(); if (!this.secretaire) await this.charger(); await this.chargerDemandes();
+        },
+        async chargerEcoles() {
+          const { data } = await sb.from("ecoles").select("id, nom").order("nom");
+          this.ecoles = (data || []).filter(x => this.moi.role === "super" || x.id === this.moi.ecole_id);
+          if (!this.ecoles.some(e => e.id === this.compte.ecole_id)) this.compte.ecole_id = this.ecoles[0]?.id || "";
+        },
+        async charger() {
+          const { data, error } = await sb.from("profils").select("*").order("nom");
+          if (error) return this.message = error.message;
+          this.comptes = data;
+        },
+        async chargerDemandes() {
+          const { data, error } = await sb.from("inscriptions").select("*, ecoles(nom)").order("cree_le", { ascending: false });
+          if (error) return this.message = error.message;
+          this.demandes = data;
+        },
+        async appeler(body, fonction = "gerer-comptes") {
+          const { data, error } = await sb.functions.invoke(fonction, { body });
+          if (error) { this.message = await erreurDe(error); return false; }
+          this.message = data.motDePasse ? `Identifiant : ${data.identifiant}\nMot de passe temporaire : ${data.motDePasse}\nNotez-le maintenant.` : "Enregistré.";
+          await this.charger(); scrollTo(0, 0); return true;
+        },
+        async creerEcole() {
+          this.occupe = true;
+          if (await this.appeler({ ...this.ecole }, "creer-ecole")) { this.ecole = { nom: "", ville: "", code: "" }; await this.chargerEcoles(); }
+          this.occupe = false;
+        },
+        async creerCompte() {
+          if (await this.appeler({ action: "creer", ...this.compte })) this.compte = { ...compteVide(), ecole_id: this.compte.ecole_id };
+        },
+        async agir(a, c) {
+          const body = { action: a, id: c.id };
+          if (a === "modifier") {
+            const nom = prompt("Nom complet", c.nom); if (nom === null) return;
+            Object.assign(body, { nom, telephone: prompt("Téléphone", c.telephone) ?? c.telephone, email_contact: prompt("Email", c.email_contact) ?? c.email_contact });
+          } else if ((a === "reinitialiser" || a === "desactiver") && !confirm(`Confirmer pour ${c.nom} ?`)) return;
+          await this.appeler(body);
+        },
+        async repondre(d, statut) {
+          const { error } = await sb.from("inscriptions").update({ statut }).eq("id", d.id);
+          if (error) return this.message = error.message;
+          this.message = "Enregistré."; await this.chargerDemandes();
+        }
+      },
+      template: `
+        <p><a href="login.html">← Retour à la connexion</a></p><h1>Administration en ligne</h1><p id="msg" role="status">{{ message }}</p>
+        <form id="login" v-if="etape === 'login'" @submit.prevent="connecter"><input name="qui" v-model="qui" placeholder="Identifiant (ex. : ADM-HOR-001) ou email" required><input v-model="password" type="password" placeholder="Mot de passe" required><button>Se connecter</button></form>
+        <form class="fcard" v-else-if="etape === 'nouveau'" @submit.prevent="changer"><h3>Choisissez votre mot de passe</h3><input v-model="a" type="password" minlength="8" placeholder="Nouveau mot de passe" required><input v-model="b" type="password" minlength="8" placeholder="Confirmez" required><button class="btn block">Enregistrer</button></form>
+        <div v-else>
+          <form id="ecole" class="fcard" v-if="moi.role === 'super'" @submit.prevent="creerEcole"><h3>Créer une école</h3><input name="nom" v-model="ecole.nom" placeholder="Nom de l’école" required><input v-model="ecole.ville" placeholder="Ville ou quartier"><input name="code" v-model="ecole.code" placeholder="Code (ex. : HOR)" minlength="2" maxlength="6" required><button class="btn block" :disabled="occupe">Créer l’école et son administrateur</button></form>
+          <template v-if="!secretaire">
+          <form id="creer" class="fcard" @submit.prevent="creerCompte"><h3>Créer un compte du personnel</h3>
+            <select v-model="compte.ecole_id" aria-label="École"><option v-for="e in ecoles" :key="e.id" :value="e.id">{{ e.nom }}</option></select>
+            <select v-model="compte.role" aria-label="Rôle"><option value="secretaire">Secrétaire</option><option value="comptable">Comptable</option><option value="enseignant">Enseignant</option></select>
+            <input name="personne" v-model="compte.nom" placeholder="Nom complet" required><input v-model="compte.telephone" placeholder="Téléphone"><input v-model="compte.email_contact" type="email" placeholder="Email de contact"><button>Créer le compte</button></form>
+          <ul id="liste"><li v-for="c in visibles" :key="c.id"><b>{{ c.nom }}</b> ({{ c.identifiant }}, {{ c.role }}){{ c.bloque ? ' — bloqué' : '' }}{{ c.desactive ? ' — désactivé' : '' }}<br>
+            <button @click="agir('modifier', c)">Modifier</button><button @click="agir('reinitialiser', c)">Réinitialiser</button><button @click="agir('bloquer', c)">{{ c.bloque ? 'Débloquer' : 'Bloquer' }}</button>
+            <button v-if="!['admin', 'eleve'].includes(c.role)" @click="agir('permission', c)">{{ c.peut_modifier_notes ? 'Retirer' : 'Accorder' }} la correction des notes</button><button @click="agir('desactiver', c)">{{ c.desactive ? 'Réactiver' : 'Désactiver' }}</button></li></ul>
+          </template>
+          <h2>Demandes d’inscription</h2>
+          <ul id="demandes"><li v-for="d in demandes" :key="d.id"><b>{{ d.eleve_nom }} {{ d.eleve_prenom }}</b> ({{ d.sexe }}, né(e) le {{ d.naissance }}) — {{ d.classe_souhaitee }}, {{ d.ecoles?.nom }}<br>Parent : {{ d.parent_nom }}, {{ d.telephone }} {{ d.email }}<br>École précédente : {{ d.ancienne_ecole || '–' }} · <b>{{ d.statut }}</b><br><button @click="repondre(d, 'acceptee')">Accepter</button><button @click="repondre(d, 'refusee')">Refuser</button></li><li v-if="!demandes.length">Aucune demande.</li></ul>
+        </div>`
+    }).mount("#racine");
   </script>
 </body>
 

@@ -47,6 +47,33 @@ Deno.serve(async (req) => {
     return rep({ identifiant, motDePasse });
   }
 
+  // Élèves : la direction et le secrétariat créent le dossier et le compte ; seule la direction supprime
+  if (b.action === "creer_eleve") {
+    const ecole_id = moi.role === "super" ? b.ecole_id : moi.ecole_id;
+    const prenom = String(b.prenom ?? "").trim();
+    if (!nom || !prenom || !ecole_id || !b.classe_id) return rep({ erreur: "Nom, prénom et classe requis." }, 400);
+    const { data: matricule, error: e0 } = await admin.rpc("prochain_matricule", { e: ecole_id });
+    if (e0 || !matricule) return rep({ erreur: e0?.message ?? "École introuvable." }, 400);
+    const motDePasse = temporaire();
+    const { data, error } = await admin.auth.admin.createUser(
+      { email: `${matricule.toLowerCase()}@ecole.example.com`, password: motDePasse, email_confirm: true });
+    if (error) return rep({ erreur: error.message }, 400);
+    let { error: e1 } = await admin.from("profils").insert(
+      { id: data.user.id, ecole_id, identifiant: matricule, nom: `${prenom} ${nom}`, role: "eleve", mdp_temporaire: true });
+    if (!e1) ({ error: e1 } = await admin.from("eleves").insert(
+      { ecole_id, classe_id: b.classe_id, profil_id: data.user.id, matricule, nom, prenom, details: b.details ?? {} }));
+    if (e1) { await admin.auth.admin.deleteUser(data.user.id); return rep({ erreur: e1.message }, 400); }
+    return rep({ identifiant: matricule, motDePasse });
+  }
+  if (b.action === "supprimer_eleve") {
+    const { data: el } = await admin.from("eleves").select("id, ecole_id, profil_id").eq("id", b.id).single();
+    if (!chef || !el || (moi.role !== "super" && el.ecole_id !== moi.ecole_id)) return rep({ erreur: "Suppression réservée à l’administrateur." }, 403);
+    const { error } = await admin.from("eleves").delete().eq("id", el.id);
+    if (error) return rep({ erreur: error.message }, 400);
+    if (el.profil_id) await admin.auth.admin.deleteUser(el.profil_id);
+    return rep({ ok: true });
+  }
+
   // Actions sur un compte existant : jamais le sien, et seulement dans son école
   const { data: c } = await admin.from("profils").select("*").eq("id", b.id).single();
   if (!c || c.id === moi.id || c.role === "super") return rep({ erreur: "Compte non modifiable." }, 403);
