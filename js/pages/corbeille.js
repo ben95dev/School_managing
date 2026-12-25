@@ -2,6 +2,7 @@
 Auth.guard("corbeille");
 const GENRES = { eleve: "Élève", note: "Note", classe: "Classe" };
 const page = Vue.createApp({
+  components: { TableauExcel },
   data: () => ({ liste: [], erreur: "", occupe: true, GENRES }),
   mounted() { this.lire(); },
   methods: {
@@ -23,8 +24,8 @@ const page = Vue.createApp({
   template: `
     <p class="sub">Les élèves, notes et classes supprimés restent ici jusqu’à leur restauration.</p>
     <div class="msg" role="alert">{{ erreur }}</div>
-    <div class="scroll"><table><thead><tr><th>Type</th><th>Élément</th><th>Supprimé le</th><th>Par</th><th></th></tr></thead><tbody>
+    <tableau-excel><table><thead><tr><th>Type</th><th>Élément</th><th>Supprimé le</th><th>Par</th><th></th></tr></thead><tbody>
       <tr v-for="x in liste" :key="x.id"><td>{{ GENRES[x.genre] }}</td><td>{{ x.libelle }}</td><td>{{ date(x.supprime_le) }}</td><td>{{ x.supprime_par }}</td>
         <td class="act"><button :disabled="occupe" @click="restaurer(x)">Restaurer</button></td></tr>
-      <tr v-if="!liste.length && !occupe"><td colspan="5" class="empty">La corbeille est vide.</td></tr></tbody></table></div>`
+      <tr v-if="!liste.length && !occupe"><td colspan="5" class="empty">La corbeille est vide.</td></tr></tbody></table></tableau-excel>`
 }).mount("#view");

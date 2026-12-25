@@ -66,7 +66,7 @@ function supprimer(id) {
 }
 const lire = () => ({ eleves: db.students.filter(x => !x.anonyme).map(x => ({ ...x, photo: images.get(x.profilId) || x.photo })), liste: classes(), nbActifs: actifs().length });
 const page = Vue.createApp({
-  components: { SousNav },
+  components: { SousNav, TableauExcel },
   data: () => ({ ...lire(), fClasse: qc && classes().includes(qc) ? qc : "", fCycle: "", CYCLES, q: "", montre: false }),
   computed: {
     filtres() {
@@ -101,11 +101,9 @@ const page = Vue.createApp({
       <div><b>{{ fClasse === '__dip' ? 'Diplômés' : fClasse || 'Toutes' }}</b><small>Classe sélectionnée</small></div></div>
     <button class="btn ghost block" data-act="liste" :aria-expanded="montre" @click="basculer">{{ montre ? 'Masquer la liste' : 'Liste des élèves' }}</button>
     <div id="list" v-if="montre">
-      <button class="row-card stu" v-for="s in filtres" :key="s.id" @click="ouvrir(s.id)">
-        <span class="ava" :style="{ background: couleur(s) }"><img v-if="s.photo" :src="s.photo" alt=""><template v-else>{{ sigle(s) }}</template></span>
-        <div><b>{{ s.nom }} {{ s.prenom }}</b><small><span v-html="ic('cap', 15)"></span> {{ s.statut === 'actif' ? nomClasse(s) : 'Diplômé' }} • Matricule : {{ s.matricule }}</small></div>
-        <span class="badge" :class="badge(s)[0]">{{ badge(s)[1] }}</span><span v-html="ic('chev', 18)"></span></button>
-      <p class="empty" v-if="!filtres.length">Aucun élève trouvé. Ajoutez le premier avec « Ajouter un élève ».</p>
+      <tableau-excel><table><thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Sexe</th><th>Classe</th><th>Statut</th><th></th></tr></thead><tbody>
+      <tr v-for="s in filtres" :key="s.id"><td>{{ s.matricule }}</td><td>{{ s.nom }}</td><td>{{ s.prenom }}</td><td>{{ s.sexe }}</td><td>{{ s.statut === 'actif' ? nomClasse(s) : 'Diplômé' }}</td><td>{{ badge(s)[1] }}</td><td class="act"><button @click="ouvrir(s.id)">Ouvrir</button></td></tr>
+      <tr v-if="!filtres.length"><td colspan="7" class="empty">Aucun élève trouvé.</td></tr></tbody></table></tableau-excel>
     </div>
     <button class="btn block" data-act="add" @click="ajouter"><span v-html="ic('plus', 20)"></span> Ajouter un élève</button>`
 }).mount("#view");

@@ -119,9 +119,11 @@
           await this.appeler(body);
         },
         async repondre(d, statut) {
-          const { error } = await sb.from("inscriptions").update({ statut }).eq("id", d.id);
-          if (error) return this.message = error.message;
-          this.message = "Enregistré."; await this.chargerDemandes();
+          const motif = statut === "refusee" ? prompt("Motif du refus (envoyé par email)") : "";
+          if (motif === null) return;
+          const { data, error } = await sb.functions.invoke("repondre-demande", { body: { id: d.id, statut, motif } });
+          if (error) return this.message = await erreurDe(error);
+          await this.chargerDemandes(); this.message = data.avertissement || "Réponse envoyée par email.";
         }
       },
       template: `
@@ -140,7 +142,7 @@
             <button v-if="!['admin', 'eleve'].includes(c.role)" @click="agir('permission', c)">{{ c.peut_modifier_notes ? 'Retirer' : 'Accorder' }} la correction des notes</button><button @click="agir('desactiver', c)">{{ c.desactive ? 'Réactiver' : 'Désactiver' }}</button></li></ul>
           </template>
           <h2>Demandes d’inscription</h2>
-          <ul id="demandes"><li v-for="d in demandes" :key="d.id"><b>{{ d.eleve_nom }} {{ d.eleve_prenom }}</b> ({{ d.sexe }}, né(e) le {{ d.naissance }}) — {{ d.classe_souhaitee }}, {{ d.ecoles?.nom }}<br>Parent : {{ d.parent_nom }}, {{ d.telephone }} {{ d.email }}<br>École précédente : {{ d.ancienne_ecole || '–' }} · <b>{{ d.statut }}</b><br><button @click="repondre(d, 'acceptee')">Accepter</button><button @click="repondre(d, 'refusee')">Refuser</button></li><li v-if="!demandes.length">Aucune demande.</li></ul>
+          <ul id="demandes"><li v-for="d in demandes.filter(x => x.statut === 'nouvelle')" :key="d.id"><b>{{ d.eleve_nom }} {{ d.eleve_prenom }}</b> ({{ d.sexe }}, né(e) le {{ d.naissance }}) — {{ d.classe_souhaitee }}, {{ d.ecoles?.nom }}<br>Parent : {{ d.parent_nom }}, {{ d.telephone }} {{ d.email }}<br>École précédente : {{ d.ancienne_ecole || '–' }} · <b>{{ d.statut }}</b><br><button @click="repondre(d, 'acceptee')">Accepter</button><button @click="repondre(d, 'refusee')">Refuser</button></li><li v-if="!demandes.some(x => x.statut === 'nouvelle')">Aucune demande.</li></ul>
         </div>`
     }).mount("#racine");
   </script>

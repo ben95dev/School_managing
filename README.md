@@ -18,8 +18,9 @@ outils/               Sauvegarde de la base
 
 ## Installation de Supabase
 
-1. SQL Editor : 01, 02, 04, 05, 06, 07, 08, 09, 11, 12, 13, puis verification.sql. Ne relancez pas 07 ni 12 après 13.
-2. Edge Functions : déployez `creer-ecole` et `gerer-comptes`.
+1. SQL Editor : 01, 02, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, puis verification.sql. Ne relancez pas 07 ni 12 après 13.
+2. Edge Functions : déployez `creer-ecole`, `gerer-comptes` et `repondre-demande`.
+3. Secrets (Edge Functions) : `GMAIL_USER` (adresse Gmail de l’école) et `GMAIL_APP_PASSWORD` (mot de passe d’application Google).
 
 ## Sauvegarde (offre gratuite)
 

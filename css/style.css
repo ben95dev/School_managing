@@ -166,3 +166,29 @@ button.call{border:0;cursor:pointer}.tile.sm{width:36px;height:36px;border-radiu
 .photo{display:block;width:120px;height:120px;border-radius:50%;margin:0 auto 12px}
 #modal form{max-height:90vh;overflow-y:auto}
 #modal input[type=checkbox]{width:auto;margin-right:8px}
+
+/* Listes présentées comme une feuille Excel */
+th,td{border:1px solid #c9d1d9;padding:8px 10px}
+th{background:#107C41;color:#fff;white-space:nowrap}
+tbody tr:nth-child(even){background:#f2f8f4}
+.scroll{border-radius:6px}
+.scroll .xl{margin:8px;position:sticky;left:8px}
+
+/* Lettres de colonnes et numéros de lignes, comme dans Excel */
+.scroll table{counter-reset:ligne}
+.scroll tr{counter-increment:ligne}
+.scroll tr::before{content:counter(ligne);display:table-cell;width:36px;text-align:center;vertical-align:middle;background:#e9ecef;color:#495057;border:1px solid #c9d1d9;font-size:13px}
+.scroll thead tr::before{content:""}
+.scroll th::before{display:block;margin:-8px -10px 8px;padding:2px;text-align:center;background:#e9ecef;color:#495057;border-bottom:1px solid #c9d1d9;font-weight:600}
+.scroll th:nth-child(1)::before{content:"A"}
+.scroll th:nth-child(2)::before{content:"B"}
+.scroll th:nth-child(3)::before{content:"C"}
+.scroll th:nth-child(4)::before{content:"D"}
+.scroll th:nth-child(5)::before{content:"E"}
+.scroll th:nth-child(6)::before{content:"F"}
+.scroll th:nth-child(7)::before{content:"G"}
+.scroll th:nth-child(8)::before{content:"H"}
+.scroll th:nth-child(9)::before{content:"I"}
+.scroll th:nth-child(10)::before{content:"J"}
+.scroll th:nth-child(11)::before{content:"K"}
+.scroll th:nth-child(12)::before{content:"L"}

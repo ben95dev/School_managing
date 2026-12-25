@@ -17,14 +17,15 @@ function rappeler(id) {
   location.href = `sms:${s.tel.replace(/\s+/g, "")}?body=${encodeURIComponent(msg)}`;
 }
 Vue.createApp({
-  components: { SousNav },
+  components: { SousNav, TableauExcel },
   data: () => ({ fClasse: "", q: "", onglet: "tous", eleves: actifs(), liste: classes(), limite: dateLong(limitePaiement()), ETIQ, CLS }),
   computed: {
     base() { const q = this.q.toLowerCase(); return this.eleves.filter(s => (!this.fClasse || classe(s) === this.fClasse) && `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q)); },
     groupes() { const g = { tous: this.base, paye: [], attente: [], retard: [], sans: [] }; this.base.forEach(s => g[statutPaiement(s)].push(s)); return g; },
     visibles() { return this.groupes[this.onglet]; }
   },
-  methods: { ...OUTILS, detail, rappeler, somme,
+  methods: {
+    devDe: s => devDe(s), fraisDe: s => fraisDe(s), paid: id => paid(id), due: id => due(id), ...OUTILS, detail, rappeler, somme,
     statut: s => statutPaiement(s),
     info: s => { const p = paiementsDe(s.id)[0]; return p ? `Dernier paiement : ${dateLong(p.date)}` : "Aucun paiement"; },
     montant(s) { return fmt(["attente", "retard"].includes(statutPaiement(s)) ? due(s.id) : paid(s.id), devDe(s)); },
@@ -41,8 +42,8 @@ Vue.createApp({
     <div class="c3"><div class="kpi g"><small>Payé</small><b>{{ groupes.paye.length }}</b>élèves</div><div class="kpi y"><small>En attente</small><b>{{ groupes.attente.length }}</b>{{ somme(groupes.attente) }}</div><div class="kpi r"><small>En retard</small><b>{{ groupes.retard.length }}</b>{{ somme(groupes.retard) }}</div></div>
     <p class="muted"><small>Date limite de paiement : {{ limite }}. Reste à recouvrer : {{ somme([...groupes.attente, ...groupes.retard]) }}.</small></p>
     <div class="sts"><button class="st" v-for="(t, k) in { tous: 'Tous', paye: 'Payé', attente: 'Attente', retard: 'Retard' }" :key="k" :class="{ on: onglet === k }" @click="onglet = k">{{ t }} <i>{{ groupes[k].length }}</i></button></div>
-    <div class="row-card" role="button" tabindex="0" v-for="s in visibles" :key="s.id" @click="detail(s.id)" @keydown.enter="detail(s.id)"><span class="ava" :style="{ background: couleur(s) }">{{ sigle(s) }}</span><div><b>{{ nom(s) }}</b><small>{{ nomClasse(s) }} • {{ info(s) }}</small></div>
-      <div class="rc-r"><span class="badge" :class="CLS[statut(s)]">{{ ETIQ[statut(s)] }}</span><b>{{ montant(s) }}</b><button class="remind" v-if="['attente', 'retard'].includes(statut(s))" @click.stop="rappeler(s.id)">Rappeler</button></div></div>
-    <p class="empty" v-if="!visibles.length">Aucun élève dans cette liste.</p>
-    <button class="btn block" @click="exporter"><span v-html="ic('download', 22)"></span> Exporter la liste</button>`
+    <tableau-excel><table><thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Classe</th><th>Monnaie</th><th>Frais</th><th>Payé</th><th>Reste</th><th>Statut</th><th></th></tr></thead><tbody>
+      <tr v-for="s in visibles" :key="s.id"><td>{{ s.matricule }}</td><td>{{ s.nom }}</td><td>{{ s.prenom }}</td><td>{{ nomClasse(s) }}</td><td>{{ devDe(s) }}</td><td>{{ fraisDe(s) }}</td><td>{{ paid(s.id) }}</td><td>{{ due(s.id) }}</td><td>{{ ETIQ[statut(s)] }}</td>
+        <td class="act"><button @click="detail(s.id)">Détail</button><button v-if="['attente', 'retard'].includes(statut(s))" @click="rappeler(s.id)">Rappeler</button></td></tr>
+      <tr v-if="!visibles.length"><td colspan="10" class="empty">Aucun élève dans cette liste.</td></tr></tbody></table></tableau-excel>`
 }).mount("#view");

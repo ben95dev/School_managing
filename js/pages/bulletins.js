@@ -25,7 +25,7 @@ function archiver() {
 }
 const COLONNES = ["Matricule", "Nom", "Prénom", "Classe", "T1", "T2", "T3", "Moyenne", "Place", "Décision", "Monnaie", "Frais", "Payé", "Reste"];
 function voirArchive(a) {
-  openModal(`Archives ${esc(a.annee)}`, `<div class="scroll"><table><thead><tr>${COLONNES.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${a.lignes.map(l => `<tr>${l.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+  openModal(`Archives ${esc(a.annee)}`, `<div class="scroll"><button type="button" class="btn ghost xl" onclick="exporterExcel(this.nextElementSibling)">Exporter vers Excel</button><table><thead><tr>${COLONNES.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${a.lignes.map(l => `<tr>${l.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <button type="button" class="btn block" id="csv">Télécharger (Excel)</button>`, null);
   $("#csv").onclick = () => telecharger(`archives-${a.annee}.csv`, [COLONNES, ...a.lignes].map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\n"));
 }
@@ -42,6 +42,7 @@ async function cloturer() {
 const donnees = () => ({ annee: db.annee, suivante: nextAnnee(db.annee), meilleurs: carteMeilleurs(), archives: (db.archives || []).map(a => a.annee),
   lignes: actifs().map(s => { const m = avg(s.id); return { id: s.id, nom: s.nom, prenom: s.prenom, matricule: s.matricule, classe: classe(s), m, moyenne: m == null ? "–" : `${m.toFixed(2)} (${pourcent(m)}), ${rangTexte(rangClasse(s))}`, decision: bulletinOf(s.id)?.decision }; }) });
 const page = Vue.createApp({
+  components: { TableauExcel },
   data: () => ({ ...donnees(), direction }),
   computed: { manque() { return this.lignes.filter(l => !l.decision).length; } },
   methods: {
@@ -54,11 +55,11 @@ const page = Vue.createApp({
     <div class="toolbar" v-if="direction"><button class="btn" :disabled="manque > 0 || !lignes.length" @click="cloturer">Clôturer l’année et ouvrir {{ suivante }}</button></div>
     <p class="sub" v-if="manque">{{ manque }} bulletin(s) restent à valider avant la clôture.</p>
     <div v-html="meilleurs"></div>
-    <div class="scroll"><table><thead><tr><th>Élève</th><th>Classe</th><th>Moyenne annuelle</th><th>Décision</th><th></th></tr></thead><tbody>
+    <tableau-excel><table><thead><tr><th>Élève</th><th>Classe</th><th>Moyenne annuelle</th><th>Décision</th><th></th></tr></thead><tbody>
       <tr v-for="l in lignes" :key="l.id"><td><b>{{ l.nom }}</b> {{ l.prenom }}<small>{{ l.matricule }}</small></td><td>{{ l.classe }}</td><td>{{ l.moyenne }}</td>
         <td><span v-if="l.decision" :class="l.decision === 'admis' ? 'ok' : 'bad'">{{ l.decision === 'admis' ? 'Admis' : 'Redouble' }}</span><template v-else>À valider</template></td>
         <td class="act"><a :href="'bulletin.html?sid=' + l.id">Voir le bulletin</a> <template v-if="direction"><button v-if="l.m != null" data-act="val" @click="valider(l.id)">{{ l.decision ? 'Modifier' : 'Valider le bulletin' }}</button><template v-else>Aucune note validée</template></template></td></tr>
-      <tr v-if="!lignes.length"><td colspan="5" class="empty">Aucun élève actif.</td></tr></tbody></table></div>
+      <tr v-if="!lignes.length"><td colspan="5" class="empty">Aucun élève actif.</td></tr></tbody></table></tableau-excel>
     <h3 class="section">Archives des années terminées</h3>
     <button class="btn ghost block" v-for="(a, i) in archives" :key="a" @click="archive(i)" style="margin-bottom:8px">Année {{ a }}</button>
     <p class="empty" v-if="!archives.length">Aucune archive. La première sera créée à la clôture de l’année.</p>`

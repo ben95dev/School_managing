@@ -5,6 +5,7 @@ const autorise = () => moi.super || !!db.staff.find(x => x.login === moi.login)?
 const lireNotes = () => ({ annee: db.annee, notes: db.grades.filter(g => g.annee === db.annee).map(g => ({ ...g })), eleves: actifs().map(s => ({ ...s })) });
 
 const page = Vue.createApp({
+  components: { TableauExcel },
   data: () => ({ ...lireNotes(), fEleve: "", corrige: autorise(), saisit: moi.role === "enseignant" || autorise() }),
   computed: {
     liste() { return this.notes.filter(g => !this.fEleve || g.sid === this.fEleve); },
@@ -43,10 +44,10 @@ const page = Vue.createApp({
       <template v-if="saisit"><button class="btn" data-act="add" @click="ajouter">Ajouter une note</button>
       <button class="btn" data-act="valider" :disabled="!liste.some(g => !g.valide)" @click="valider">Valider les notes affichées</button></template>
     </div>
-    <div class="scroll"><table><thead><tr><th>Élève</th><th>Matière</th><th>Note</th><th>Coef.</th><th>Date</th><th></th></tr></thead><tbody>
+    <tableau-excel><table><thead><tr><th>Élève</th><th>Matière</th><th>Note</th><th>Coef.</th><th>Date</th><th></th></tr></thead><tbody>
       <tr v-for="g in liste" :key="g.id"><td>{{ nom(g.sid) }}</td><td>{{ g.matiere }}</td><td :class="{ bad: g.note < 10 }">{{ g.note }} / 20</td><td>{{ g.coef }}</td><td>{{ date(g.date) }}</td>
         <td class="act">{{ g.valide ? 'Validée ' : 'À valider ' }}<template v-if="saisit && (!g.valide || corrige)"><button @click="modifier(g.id)">Modifier</button> <button @click="supprimer(g.id)">Supprimer</button></template></td></tr>
       <tr v-if="!liste.length"><td colspan="6" class="empty">Aucune note enregistrée. Utilisez « Ajouter une note ».</td></tr>
-    </tbody></table></div>`
+    </tbody></table></tableau-excel>`
 }).mount("#view");
 function render() { page.maj(); } // appelé par la fenêtre de confirmation

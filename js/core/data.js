@@ -324,3 +324,25 @@ function showAccount(s, titre, qui = "à l’élève ou à son parent") {
 function needStudents() { if (actifs().length) return false; toast("Ajoutez d’abord un élève.", true); return true; }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 document.addEventListener("mousedown", e => { if (e.target.id === "modal") closeModal(); });
+
+// Chaque tableau placé dans « .scroll » reçoit un bouton d'export Excel
+const chargerXlsx = () => window.XLSX ? Promise.resolve() : new Promise((ok, non) => {
+  const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+  s.onload = ok; s.onerror = () => { s.remove(); non(); }; document.head.appendChild(s);
+});
+async function exporterExcel(table) {
+  try { await chargerXlsx(); } catch (e) { return alert("Connexion Internet nécessaire pour l’export Excel."); }
+  const tetes = [...table.tHead.rows[0].cells].map(c => c.textContent.trim());
+  const lignes = [...table.tBodies[0].rows].filter(r => !r.querySelector("td[colspan]")).map(r => [...r.cells].map(c => c.textContent.trim()));
+  const donnees = [tetes, ...lignes].map(l => l.filter((x, i) => tetes[i])); // sans la colonne des boutons
+  const feuille = XLSX.utils.aoa_to_sheet(donnees); // texte : les zéros des téléphones sont gardés
+  feuille["!cols"] = donnees[0].map((x, i) => ({ wch: Math.min(40, Math.max(...donnees.map(l => l[i].length)) + 2) }));
+  const livre = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(livre, feuille, "Liste");
+  XLSX.writeFile(livre, `liste-${today()}.xlsx`);
+}
+// Composant Vue : un tableau avec son bouton d'export Excel
+const TableauExcel = {
+  methods: { exporter() { exporterExcel(this.$el.querySelector("table")); } },
+  template: `<div class="scroll"><button type="button" class="btn ghost xl no-print" @click="exporter">Exporter vers Excel</button><slot></slot></div>`
+};

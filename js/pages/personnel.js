@@ -10,10 +10,16 @@ const simple = t => String(t || "").trim().toLowerCase();
 const dejaInscrit = d => db.students.some(s => simple(s.nom) === simple(d.eleve_nom) && simple(s.prenom) === simple(d.eleve_prenom) && s.naissance === d.naissance);
 
 const page = Vue.createApp({
-  data: () => ({ comptes: [], demandes: [], erreur: "", occupe: false, direction, STATUTS }),
+  components: { TableauExcel },
+  data: () => ({ comptes: [], demandes: [], vue: "demandes", erreur: "", occupe: false, direction, STATUTS }),
+  computed: {
+    aTraiter() { return this.demandes.filter(d => d.statut === "nouvelle"); },
+    repondues() { return this.demandes.filter(d => d.statut !== "nouvelle"); },
+    dossiers() { return (this.demandes, [...db.students]); }
+  },
   mounted() { this.lire(); },
   methods: {
-    role: r => LIBELLES_ROLES[r], date: d => dateFr(d),
+    role: r => LIBELLES_ROLES[r], date: d => dateFr(d), nomClasse: s => classe(s),
     async lire() {
       const [p, i] = await Promise.all([
         direction ? sbSite.from("profils").select("*").eq("ecole_id", db.etab.id).neq("role", "eleve").order("nom") : { data: [] },
@@ -60,16 +66,21 @@ const page = Vue.createApp({
             const r = await serveur({ action: "creer_eleve", ecole_id: db.etab.id, classe_id: c.id, nom: d.eleve_nom.trim(), prenom: d.eleve_prenom.trim(),
               details: { naissance: d.naissance, sexe: d.sexe, ancienne: d.ancienne_ecole, parent: d.parent_nom, tel: d.telephone, docs: [] } });
             if (!r) return;
-            if (d.statut !== "acceptee") await this.repondre(d, "acceptee");
+            await this.repondre(d, "acceptee");
             await charger(); await this.lire();
             showAccount({ matricule: r.identifiant, mdp: r.motDePasse }, "Compte de l’élève créé");
           } finally { this.occupe = false; }
         }, "Accepter et inscrire");
     },
-    async repondre(d, statut) {
-      const { data, error } = await sbSite.from("inscriptions").update({ statut }).eq("id", d.id).select("id");
-      if (error || !data.length) return toast(error?.message || "Vous n’avez pas le droit de faire ce changement.", true);
-      await this.lire(); toast("Enregistré.");
+    refuser(d) {
+      openModal("Refuser la demande", `<p>Ce motif sera envoyé par email à ${esc(d.parent_nom)}.</p>${field("Motif du refus", "motif", "", "text", 'required minlength="5" maxlength="500"')}`,
+        v => this.repondre(d, "refusee", v.motif), "Refuser et envoyer", true);
+    },
+    async repondre(d, statut, motif = "") {
+      const { data, error } = await sbSite.functions.invoke("repondre-demande", { body: { id: d.id, statut, motif } });
+      if (error) return toast(await erreurFonction(error), true);
+      await this.lire();
+      toast(data.avertissement || "Réponse enregistrée et envoyée par email.", !!data.avertissement);
     }
   },
   template: `
@@ -77,21 +88,24 @@ const page = Vue.createApp({
     <template v-if="direction">
       <button class="btn block" @click="creer">Créer un compte du personnel</button>
       <div class="sec"><h2>Comptes du personnel</h2></div>
-      <div class="fcard" v-for="c in comptes" :key="c.id"><b>{{ c.nom }}</b>
-        <p class="muted">{{ c.identifiant }}, {{ role(c.role) }}{{ c.bloque ? ', bloqué' : '' }}{{ c.desactive ? ', désactivé' : '' }}</p>
-        <div class="acts"><button class="btn ghost" @click="modifier(c)">Modifier</button>
-          <button class="btn ghost" @click="reinitialiser(c)">Réinitialiser</button>
-          <button class="btn ghost" @click="agir({ action: 'bloquer', id: c.id })">{{ c.bloque ? 'Débloquer' : 'Bloquer' }}</button>
-          <button class="btn ghost" v-if="c.role !== 'admin'" @click="agir({ action: 'permission', id: c.id })">{{ c.peut_modifier_notes ? 'Retirer' : 'Accorder' }} la correction des notes</button>
-          <button class="btn danger ghost" @click="desactiver(c)">{{ c.desactive ? 'Réactiver' : 'Désactiver' }}</button></div></div>
-      <p class="empty" v-if="!comptes.length">Aucun compte du personnel.</p>
+      <tableau-excel><table><thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Téléphone</th><th>Email</th><th>État</th><th></th></tr></thead><tbody>
+      <tr v-for="c in comptes" :key="c.id"><td>{{ c.nom }}</td><td>{{ c.identifiant }}</td><td>{{ role(c.role) }}</td><td>{{ c.telephone }}</td><td>{{ c.email_contact }}</td><td>{{ c.bloque ? 'Bloqué' : c.desactive ? 'Désactivé' : 'Actif' }}</td>
+        <td class="act"><button @click="modifier(c)">Modifier</button><button @click="reinitialiser(c)">Réinitialiser</button><button @click="agir({ action: 'bloquer', id: c.id })">{{ c.bloque ? 'Débloquer' : 'Bloquer' }}</button><button v-if="c.role !== 'admin'" @click="agir({ action: 'permission', id: c.id })">{{ c.peut_modifier_notes ? 'Retirer' : 'Accorder' }} correction des notes</button><button @click="desactiver(c)">{{ c.desactive ? 'Réactiver' : 'Désactiver' }}</button></td></tr>
+      <tr v-if="!comptes.length"><td colspan="7" class="empty">Aucun compte du personnel.</td></tr></tbody></table></tableau-excel>
     </template>
-    <div class="sec"><h2>Demandes d’inscription</h2></div>
-    <div class="fcard" v-for="d in demandes" :key="d.id"><b>{{ d.eleve_nom }} {{ d.eleve_prenom }}</b>
-      <p>{{ d.sexe === 'F' ? 'Fille' : 'Garçon' }}, naissance : {{ date(d.naissance) }}. Classe souhaitée : {{ d.classe_souhaitee }}<br>
-        Parent : {{ d.parent_nom }}, {{ d.telephone }} {{ d.email }}<br>École précédente : {{ d.ancienne_ecole || '–' }}<br>Statut : <b>{{ STATUTS[d.statut] }}</b></p>
-      <p class="ok" v-if="d.inscrit">Dossier de l’élève créé.</p>
-      <div class="acts" v-else-if="d.statut !== 'refusee'"><button class="btn" :disabled="occupe" @click="inscrire(d)">{{ d.statut === 'nouvelle' ? 'Accepter' : 'Créer le dossier' }}</button>
-        <button class="btn danger ghost" v-if="d.statut === 'nouvelle'" :disabled="occupe" @click="repondre(d, 'refusee')">Refuser</button></div></div>
-    <p class="empty" v-if="!demandes.length">Aucune demande.</p>`
+    <div class="sec"><h2>Inscriptions</h2></div>
+    <div class="acts"><button class="btn" :class="{ ghost: vue !== 'demandes' }" @click="vue = 'demandes'">Demandes à consulter ({{ aTraiter.length }})</button>
+      <button class="btn" :class="{ ghost: vue !== 'dossiers' }" @click="vue = 'dossiers'">Dossiers créés ({{ dossiers.length }})</button>
+      <button class="btn" :class="{ ghost: vue !== 'reponses' }" @click="vue = 'reponses'">Réponses envoyées ({{ repondues.length }})</button></div>
+    <template v-if="vue === 'demandes'"><tableau-excel><table><thead><tr><th>Nom</th><th>Prénom</th><th>Sexe</th><th>Naissance</th><th>Classe souhaitée</th><th>Parent</th><th>Téléphone</th><th>Email</th><th>École précédente</th><th></th></tr></thead><tbody>
+      <tr v-for="d in aTraiter" :key="d.id"><td>{{ d.eleve_nom }}</td><td>{{ d.eleve_prenom }}</td><td>{{ d.sexe }}</td><td>{{ date(d.naissance) }}</td><td>{{ d.classe_souhaitee }}</td><td>{{ d.parent_nom }}</td><td>{{ d.telephone }}</td><td>{{ d.email }}</td><td>{{ d.ancienne_ecole }}</td>
+        <td class="act"><button :disabled="occupe" @click="d.inscrit ? repondre(d, 'acceptee') : inscrire(d)">{{ d.inscrit ? 'Accepter (dossier existant)' : 'Accepter' }}</button><button :disabled="occupe" @click="refuser(d)">Refuser</button></td></tr>
+      <tr v-if="!aTraiter.length"><td colspan="10" class="empty">Aucune demande à consulter.</td></tr></tbody></table></tableau-excel></template>
+    <template v-if="vue === 'dossiers'"><tableau-excel><table><thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Sexe</th><th>Naissance</th><th>Classe</th><th>Parent</th><th>Téléphone</th><th>École précédente</th><th></th></tr></thead><tbody>
+      <tr v-for="s in dossiers" :key="s.id"><td>{{ s.matricule }}</td><td>{{ s.nom }}</td><td>{{ s.prenom }}</td><td>{{ s.sexe }}</td><td>{{ date(s.naissance) }}</td><td>{{ nomClasse(s) }}</td><td>{{ s.parent }}</td><td>{{ s.tel }}</td><td>{{ s.ancienne }}</td><td></td></tr>
+      <tr v-if="!dossiers.length"><td colspan="10" class="empty">Aucun dossier.</td></tr></tbody></table></tableau-excel></template>
+    <template v-if="vue === 'reponses'"><tableau-excel><table><thead><tr><th>Nom</th><th>Prénom</th><th>Parent</th><th>Email</th><th>Décision</th><th>Motif du refus</th><th>Email envoyé</th><th></th></tr></thead><tbody>
+      <tr v-for="d in repondues" :key="d.id"><td>{{ d.eleve_nom }}</td><td>{{ d.eleve_prenom }}</td><td>{{ d.parent_nom }}</td><td>{{ d.email }}</td><td>{{ STATUTS[d.statut] }}</td><td>{{ d.motif_refus }}</td><td>{{ d.email_envoye_le ? 'Oui' : 'Non' }}</td>
+        <td class="act"><button v-if="d.email && !d.email_envoye_le" @click="repondre(d, d.statut)">Renvoyer l’email</button><button v-if="d.statut === 'acceptee' && !d.inscrit" :disabled="occupe" @click="inscrire(d)">Créer le dossier</button></td></tr>
+      <tr v-if="!repondues.length"><td colspan="8" class="empty">Aucune réponse.</td></tr></tbody></table></tableau-excel></template>`
 }).mount("#view");

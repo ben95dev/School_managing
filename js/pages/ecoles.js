@@ -3,6 +3,7 @@ Auth.guard("ecoles");
 const lireEcoles = () => racine.ecoles.filter(d => d.etab.enLigne).map(d => ({ ...d.etab, effectif: d.students.filter(s => s.statut === "actif").length }));
 
 Vue.createApp({
+  components: { TableauExcel },
   data: () => ({ ecoles: lireEcoles(), ouverte: db.etab.id }),
   async mounted() { // recharge la liste, par exemple après la création d'une école
     if (!sbSite) return;
@@ -26,8 +27,7 @@ Vue.createApp({
   template: `
     <button class="btn block" @click="creer">Créer une école</button>
     <div class="sec"><h2>Liste des écoles</h2></div>
-    <button class="row-card" v-for="e in ecoles" :key="e.id" @click="ouvrir(e.id)"><span class="ava" :style="{ background: couleur(e.nom) }">{{ sigle(e.nom) }}</span>
-      <div><b>{{ e.nom }}</b><small>{{ e.ville }}{{ e.id === ouverte ? ' • école ouverte' : '' }}</small></div>
-      <div class="rc-r"><b>{{ e.effectif }} élève{{ e.effectif > 1 ? 's' : '' }}</b></div><span v-html="fleche()"></span></button>
-    <p class="empty" v-if="!ecoles.length">Aucune école en ligne.</p>`
+    <tableau-excel><table><thead><tr><th>Nom</th><th>Ville</th><th>Élèves</th><th>Ouverte</th><th></th></tr></thead><tbody>
+      <tr v-for="e in ecoles" :key="e.id"><td>{{ e.nom }}</td><td>{{ e.ville }}</td><td>{{ e.effectif }}</td><td>{{ e.id === ouverte ? 'Oui' : '' }}</td><td class="act"><button @click="ouvrir(e.id)">Ouvrir</button></td></tr>
+      <tr v-if="!ecoles.length"><td colspan="5" class="empty">Aucune école en ligne.</td></tr></tbody></table></tableau-excel>`
 }).mount("#view");

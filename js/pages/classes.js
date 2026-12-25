@@ -108,7 +108,7 @@ const lire = () => {
     sections: [...db.sections], liste: classesTriees().map(c => ({ id: c.id, niveau: c.niveau, court: c.niveau.split(" ")[0], cycle: cycleDe(c.niveau), nom: classe(c), frais: c.frais > 0 ? fmt(c.frais, c.devise) + " par an" : "non définis", effectif: effectif(c) })) };
 };
 const page = Vue.createApp({
-  components: { SousNav },
+  components: { SousNav, TableauExcel },
   data: () => ({ ...lire(), montre: false, admin, TUILES }),
   computed: { cycles() { return [...CYCLES.map(c => c[0]), "Ancien niveau"].map(nom => ({ nom, classes: this.liste.filter(c => c.cycle === nom) })).filter(g => g.classes.length); } },
   methods: {
@@ -138,8 +138,9 @@ const page = Vue.createApp({
     <button type="button" class="btn ghost block" data-act="liste" :aria-expanded="montre" @click="montre = !montre">{{ montre ? 'Masquer la liste' : 'Liste des classes' }}</button>
     <template v-if="montre">
       <template v-for="g in cycles" :key="g.nom"><h3 class="section">{{ g.nom }}</h3>
-      <button class="row-card" v-for="(c, i) in g.classes" :key="c.id" @click="ouvrir(c.id)"><span class="tile" :style="{ background: TUILES[i % 4], fontWeight: 800 }">{{ c.court }}</span>
-        <div><b>{{ c.nom }}</b><small>Frais : {{ c.frais }} • {{ c.effectif }} élève{{ c.effectif > 1 ? 's' : '' }}</small></div><span v-html="ic('chev', 18)"></span></button></template>
+      <tableau-excel><table><thead><tr><th>Classe</th><th>Frais</th><th>Effectif</th><th></th></tr></thead><tbody>
+      <tr v-for="c in g.classes" :key="c.id"><td>{{ c.nom }}</td><td>{{ c.frais }}</td><td>{{ c.effectif }}</td><td class="act"><button @click="ouvrir(c.id)">Ouvrir</button></td></tr>
+      <tr v-if="!g.classes.length"><td colspan="4" class="empty">Aucune classe.</td></tr></tbody></table></tableau-excel></template>
       <p class="empty" v-if="!liste.length">Aucune classe. Créez la première ci-dessus.</p>
     </template>`
 }).mount("#view");

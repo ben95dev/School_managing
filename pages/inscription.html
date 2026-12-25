@@ -45,7 +45,7 @@
     const vide = () => ({ demandeur: "parent", ecole_id: "", eleve_nom: "", eleve_prenom: "", naissance: "", sexe: "F", classe_souhaitee: "", ancienne_ecole: "", parent_nom: "", telephone: "", email: "" });
     Vue.createApp({
       data: () => ({ cycles: [], lu: false, formulaire: false, ecoles: [], d: vide(), accord: false, message: "", occupe: false,
-        champs: [["eleve_nom", "Nom de l’élève"], ["eleve_prenom", "Prénom de l’élève"], ["naissance", "Date de naissance", "date"], ["ancienne_ecole", "École précédente"], ["parent_nom", "Nom du parent ou tuteur"], ["telephone", "Téléphone du parent", "tel"], ["email", "Email (facultatif)", "email"]] }),
+        champs: [["eleve_nom", "Nom de l’élève"], ["eleve_prenom", "Prénom de l’élève"], ["naissance", "Date de naissance", "date"], ["ancienne_ecole", "École précédente"], ["parent_nom", "Nom du parent ou tuteur"], ["telephone", "Téléphone du parent", "tel"], ["email", "Adresse Gmail (pour recevoir la réponse)", "email"]] }),
       async mounted() {
         const n = await sb.from("niveaux").select("nom, cycle").order("ordre");
         this.cycles = [...new Set((n.data || []).map(x => x.cycle))].map(c => [c, n.data.filter(x => x.cycle === c).map(x => x.nom)]);
@@ -58,8 +58,8 @@
           this.occupe = true;
           const { error } = await sb.from("inscriptions").insert({ ...this.d });
           this.occupe = false;
-          if (error) return this.message = "La demande n’a pas été envoyée. Vérifiez les champs et réessayez.";
-          this.d = vide(); this.accord = false; this.message = "Demande envoyée. L’école vous contactera par téléphone.";
+          if (error) return this.message = error.code === "23505" ? "Une demande pour cet élève est déjà en attente." : "La demande n’a pas été envoyée. Vérifiez les champs et réessayez.";
+          this.d = vide(); this.accord = false; this.message = "Demande envoyée. Vous recevrez la réponse par email (vérifiez aussi les spams).";
         }
       },
       template: `
@@ -76,7 +76,7 @@
           <label>Sexe<select v-model="d.sexe"><option value="F">Fille</option><option value="M">Garçon</option></select></label>
           <label>Classe souhaitée<select v-model="d.classe_souhaitee" required><option value="">Choisissez la classe</option>
             <optgroup v-for="[cycle, niveaux] in cycles" :key="cycle" :label="cycle"><option v-for="n in niveaux" :key="n">{{ n }}</option></optgroup></select></label>
-          <label v-for="[k, t, type] in champs" :key="k">{{ t }}<input :name="k" v-model="d[k]" :type="type || 'text'" :required="!['ancienne_ecole', 'email'].includes(k)" :minlength="k === 'telephone' ? 6 : (['eleve_nom', 'eleve_prenom', 'parent_nom'].includes(k) ? 2 : null)" :maxlength="k === 'telephone' ? 30 : (k === 'classe_souhaitee' ? 40 : (['eleve_nom', 'eleve_prenom'].includes(k) ? 80 : 120))"></label>
+          <label v-for="[k, t, type] in champs" :key="k">{{ t }}<input :name="k" v-model="d[k]" :type="type || 'text'" :required="!['ancienne_ecole'].includes(k)" :minlength="k === 'telephone' ? 6 : (['eleve_nom', 'eleve_prenom', 'parent_nom'].includes(k) ? 2 : null)" :maxlength="k === 'telephone' ? 30 : (k === 'classe_souhaitee' ? 40 : (['eleve_nom', 'eleve_prenom'].includes(k) ? 80 : 120))"></label>
           <label><input type="checkbox" v-model="accord" required>J’accepte que l’école utilise ces informations pour traiter l’inscription.</label>
           <button class="btn block" :disabled="occupe">Envoyer la demande</button></form>
         <p id="msg" role="status">{{ message }}</p>`
