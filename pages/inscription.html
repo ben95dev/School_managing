@@ -44,9 +44,11 @@
     const sb = supabase.createClient("https://enzenritxxlresbbmxuq.supabase.co", "sb_publishable_oT8UKEXbp0fdWC2bkSDPGQ_gM7RNSET", { auth: { persistSession: false } });
     const vide = () => ({ demandeur: "parent", ecole_id: "", eleve_nom: "", eleve_prenom: "", naissance: "", sexe: "F", classe_souhaitee: "", ancienne_ecole: "", parent_nom: "", telephone: "", email: "" });
     Vue.createApp({
-      data: () => ({ lu: false, formulaire: false, ecoles: [], d: vide(), accord: false, message: "", occupe: false,
-        champs: [["eleve_nom", "Nom de l’élève"], ["eleve_prenom", "Prénom de l’élève"], ["naissance", "Date de naissance", "date"], ["classe_souhaitee", "Classe souhaitée"], ["ancienne_ecole", "École précédente"], ["parent_nom", "Nom du parent ou tuteur"], ["telephone", "Téléphone du parent", "tel"], ["email", "Email (facultatif)", "email"]] }),
+      data: () => ({ cycles: [], lu: false, formulaire: false, ecoles: [], d: vide(), accord: false, message: "", occupe: false,
+        champs: [["eleve_nom", "Nom de l’élève"], ["eleve_prenom", "Prénom de l’élève"], ["naissance", "Date de naissance", "date"], ["ancienne_ecole", "École précédente"], ["parent_nom", "Nom du parent ou tuteur"], ["telephone", "Téléphone du parent", "tel"], ["email", "Email (facultatif)", "email"]] }),
       async mounted() {
+        const n = await sb.from("niveaux").select("nom, cycle").order("ordre");
+        this.cycles = [...new Set((n.data || []).map(x => x.cycle))].map(c => [c, n.data.filter(x => x.cycle === c).map(x => x.nom)]);
         const { data, error } = await sb.from("ecoles").select("id, nom, ville").eq("actif", true).order("nom");
         if (error || !data.length) this.message = "Aucune école n’est disponible pour le moment."; else this.ecoles = data;
       },
@@ -72,6 +74,8 @@
           <label>Qui fait la demande ?<select v-model="d.demandeur"><option value="parent">Un parent, pour son enfant</option><option value="eleve">L’élève lui-même</option></select></label>
           <label>École<select name="ecole_id" v-model="d.ecole_id" required><option value="">Choisissez l’école</option><option v-for="e in ecoles" :key="e.id" :value="e.id">{{ e.nom }} {{ e.ville }}</option></select></label>
           <label>Sexe<select v-model="d.sexe"><option value="F">Fille</option><option value="M">Garçon</option></select></label>
+          <label>Classe souhaitée<select v-model="d.classe_souhaitee" required><option value="">Choisissez la classe</option>
+            <optgroup v-for="[cycle, niveaux] in cycles" :key="cycle" :label="cycle"><option v-for="n in niveaux" :key="n">{{ n }}</option></optgroup></select></label>
           <label v-for="[k, t, type] in champs" :key="k">{{ t }}<input :name="k" v-model="d[k]" :type="type || 'text'" :required="!['ancienne_ecole', 'email'].includes(k)" :minlength="k === 'telephone' ? 6 : (['eleve_nom', 'eleve_prenom', 'parent_nom'].includes(k) ? 2 : null)" :maxlength="k === 'telephone' ? 30 : (k === 'classe_souhaitee' ? 40 : (['eleve_nom', 'eleve_prenom'].includes(k) ? 80 : 120))"></label>
           <label><input type="checkbox" v-model="accord" required>J’accepte que l’école utilise ces informations pour traiter l’inscription.</label>
           <button class="btn block" :disabled="occupe">Envoyer la demande</button></form>

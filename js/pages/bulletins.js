@@ -4,10 +4,15 @@ function valider(s) {
   openModal("Valider le bulletin",
     `<p><b>${esc(nameOf(s.id))}</b> (${esc(classe(s))}) : moyenne <b>${m.toFixed(2)} / 20</b>.</p>
      ${selectField("Décision du conseil de classe", "decision", [["admis", "Admis en classe supérieure"], ["redouble", "Redouble la classe"]], b ? b.decision : (m >= SEUIL ? "admis" : "redouble"))}
+     ${FINS_DE_CYCLE.includes(s.niveau) ? selectField("Classe l’an prochain (si admis)", "suivante", [["", "Choisissez"],
+       ...classesTriees().filter(c => c.niveau === NIVEAUX[NIVEAUX.indexOf(s.niveau) + 1]).map(c => [c.id, classe(c)]), ["partir", "Quitte l’établissement (compte fermé)"]],
+       b ? b.suivante || "partir" : "") : ""}
      ${dernier ? "<p>Dernier niveau : s’il est admis, l’élève termine ses études dans l’établissement et son compte sera fermé.</p>" : ""}`,
     d => {
+      if (d.decision === "admis" && FINS_DE_CYCLE.includes(s.niveau) && !d.suivante) return toast("Choisissez la classe de l’an prochain. Créez-la d’abord si elle manque.", true);
+      const suivante = d.decision === "admis" && d.suivante !== "partir" ? d.suivante || null : null;
       db.bulletins = db.bulletins.filter(x => !(x.sid === s.id && x.annee === db.annee));
-      db.bulletins.push({ id: uid(), sid: s.id, annee: db.annee, classe: classe(s), moyenne: m, decision: d.decision, date: today() });
+      db.bulletins.push({ id: uid(), sid: s.id, annee: db.annee, classe: classe(s), moyenne: m, decision: d.decision, date: today(), suivante });
       journal(`Bulletin validé : ${nameOf(s.id)} (${d.decision === "admis" ? "admis" : "redouble"})`, "bulletin"); save(); render(); toast("Bulletin validé.");
     }, "Valider");
 }

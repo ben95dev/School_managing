@@ -6,8 +6,8 @@ const PAGES = [
   ["bulletins", "Bulletins", "doc", "Bulletins"], ["espace", "Mon espace", "home", "Mon espace"]
 ];
 const ROLES = {
-  admin: ["tableau", "eleves", "classes", "notes", "paiements", "historique", "recu", "rapports", "bulletins", "bulletin", "personnel"],
-  secretaire: ["tableau", "eleves", "classes", "paiements", "historique", "recu", "bulletins", "bulletin"],
+  admin: ["tableau", "eleves", "classes", "notes", "paiements", "historique", "recu", "rapports", "bulletins", "bulletin", "personnel", "corbeille"],
+  secretaire: ["tableau", "personnel", "eleves", "classes", "paiements", "historique", "recu", "bulletins", "bulletin"],
   comptable: ["tableau", "paiements", "historique", "recu", "rapports"],
   enseignant: ["tableau", "notes"],
   eleve: ["espace", "bulletin"]
@@ -17,7 +17,7 @@ const LIBELLES_ROLES = { admin: "Administrateur", secretaire: "Secrétaire", com
 const SOUS = {
   bulletin: ["bulletins", "Bulletin scolaire"],
   historique: ["paiements", "Historique des paiements"], rapports: ["paiements", "Rapports financiers"], recu: ["paiements", "Reçu de paiement"],
-  classes: ["eleves", "Gestion des classes"], personnel: ["", "Gestion du personnel"], ecoles: ["", "Écoles du réseau"]
+  classes: ["eleves", "Gestion des classes"], personnel: ["", "Comptes et inscriptions"], corbeille: ["", "Corbeille"], ecoles: ["", "Écoles du réseau"]
 };
 const SESSION = "gestion-scolaire-session";
 
@@ -60,7 +60,7 @@ const Auth = {
     return `<header class="top"><img class="logo" src="../assets/images/logo.svg" alt=""><div><h1>${esc(titre)}</h1><p>${esc(db.etab.nom)}<br>${esc(db.etab.ville)}</p></div>${this.avatar(this.user())}</header>`;
   },
   menu() {
-    const u = this.user(), liens = [["personnel", "Gestion du personnel", "user"], ["ecoles", "Écoles du réseau", "cap"]].filter(x => this.can(x[0]));
+    const u = this.user(), liens = [["personnel", "Comptes et inscriptions", "user"], ["ecoles", "Écoles du réseau", "cap"], ["corbeille", "Corbeille", "doc"]].filter(x => this.can(x[0]));
     openModal(esc(u.nom), `<p class="muted">${esc(u.login)} · ${esc(LIBELLES_ROLES[u.role])}${u.super ? " · Super admin" : ""}<br>${esc(db.etab.nom)}</p>
       ${liens.map(x => `<a class="btn ghost block" href="${x[0]}.html" style="margin-bottom:10px">${icon(x[2], 20)} ${x[1]}</a>`).join("")}
       ${this.compte(u)?.photo ? `<img class="photo" src="${esc(this.compte(u).photo)}" alt="Ma photo">` : ""}

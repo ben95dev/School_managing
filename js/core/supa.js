@@ -78,6 +78,46 @@ Auth.changePassword = function () {
     }, "Changer");
 };
 
+/* ----- Photos : fichiers privés dans Supabase Storage ----- */
+async function envoyerPhoto(image, remplacer = true) {
+  const p = await monProfil(), fichier = await (await fetch(image)).blob();
+  return sbSite.storage.from("photos").upload(`${p.ecole_id || "reseau"}/${p.id}.jpg`, fichier, { contentType: "image/jpeg", upsert: remplacer });
+}
+const enTexte = fichier => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = non; l.readAsDataURL(fichier); });
+// Ma photo vient de Storage ; une ancienne photo (navigateur ou table) y est copiée, sans rien écraser
+async function chargerMaPhoto() {
+  const p = await monProfil(), moi = Auth.compte();
+  if (!p || !moi) return;
+  const { data } = await sbSite.storage.from("photos").download(`${p.ecole_id || "reseau"}/${p.id}.jpg`);
+  if (data) { moi.photo = await enTexte(data); return ecrireLocal(); }
+  const ancienne = (await sbSite.from("photos").select("image").eq("profil_id", p.id).maybeSingle()).data?.image || moi.photo;
+  if (ancienne) await envoyerPhoto(ancienne, false);
+}
+// Photos des élèves : liens temporaires, demandés quand on affiche la liste
+const images = new Map();
+async function chargerPhotosEleves() {
+  const liste = db.students.filter(s => s.profilId);
+  for (let i = 0; i < liste.length; i += 200) {
+    const lot = liste.slice(i, i + 200);
+    const { data, error } = await sbSite.storage.from("photos").createSignedUrls(lot.map(s => `${db.etab.id}/${s.profilId}.jpg`), 3600);
+    if (error) return toast("Photos non chargées : " + error.message, true);
+    data.forEach((x, j) => { if (x.signedUrl && !x.error) images.set(lot[j].profilId, x.signedUrl); });
+  }
+}
+Auth.photo = async function (fichier) {
+  if (!fichier) return;
+  let image;
+  try {
+    const img = await createImageBitmap(fichier), c = document.createElement("canvas"), m = Math.min(img.width, img.height);
+    c.width = c.height = 240;
+    c.getContext("2d").drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 240, 240);
+    image = c.toDataURL("image/jpeg", 0.8);
+  } catch (e) { return toast("Ce fichier n’est pas une image lisible. Essayez un JPG ou un PNG.", true); }
+  const { error } = await envoyerPhoto(image);
+  if (error) return toast("Photo non enregistrée : " + error.message, true);
+  this.compte().photo = image; ecrireLocal(); location.reload();
+};
+
 /* ----- Classes, élèves, trimestres, notes et bulletins ----- */
 const verifie = r => { if (r.error) throw r.error; return r.data; };
 // Supabase renvoie au plus 1000 lignes à la fois : on lit par tranches
@@ -98,7 +138,7 @@ const versBase = {
   students: s => ({ classe_id: classeDef(s.niveau, s.section)?.id, nom: s.nom, prenom: s.prenom,
     details: Object.fromEntries(CHAMPS.filter(k => s[k] !== undefined).map(k => [k, s[k]])) }),
   grades: g => ({ eleve_id: g.sid, annee: g.annee, matiere: g.matiere, note: g.note, coef: g.coef, date_note: g.date, valide: !!g.valide }),
-  bulletins: b => ({ eleve_id: b.sid, annee: b.annee, classe: b.classe, moyenne: Math.round(b.moyenne * 100) / 100, decision: b.decision, date_decision: b.date }),
+  bulletins: b => ({ eleve_id: b.sid, annee: b.annee, classe: b.classe, moyenne: Math.round(b.moyenne * 100) / 100, decision: b.decision, date_decision: b.date, classe_suivante: b.suivante || null }),
   ecole: () => ({ trimestres: { trims: db.trims || null, suivants: db.trimsSuivants || null }, date_limite: db.limite || null })
 };
 const TABLES = { classes: "classes", students: "eleves", grades: "notes", bulletins: "decisions" };
@@ -128,13 +168,21 @@ async function charger() {
       niveau: c.niveau, section: c.section, bloque: !!profils.find(p => p.id === e.profil_id)?.bloque, photo: photos.get(e.id) };
   });
   db.grades = notesB.map(n => ({ id: n.id, sid: n.eleve_id, annee: n.annee, matiere: n.matiere, note: Number(n.note), coef: n.coef, date: n.date_note, valide: n.valide }));
-  db.bulletins = decisionsB.map(b => ({ id: b.id, sid: b.eleve_id, annee: b.annee, classe: b.classe, moyenne: Number(b.moyenne), decision: b.decision, date: b.date_decision }));
+  db.bulletins = decisionsB.map(b => ({ id: b.id, sid: b.eleve_id, annee: b.annee, classe: b.classe, moyenne: Number(b.moyenne), decision: b.decision, date: b.date_decision, suivante: b.classe_suivante }));
+  definirNiveaux(verifie(await sbSite.from("niveaux").select("nom, cycle").order("ordre")));
+  db.sections = verifie(await sbSite.from("sections").select("id, nom").eq("ecole_id", eid).order("nom"));
   db.payments = paiementsB.filter(p => !p.annule_le).map(p => ({ id: p.id, sid: p.eleve_id, annee: p.annee, montant: Number(p.montant),
     devise: p.devise, mode: p.mode, bordereau: p.bordereau, date: p.date_paiement, heure: p.heure, recu: p.recu }));
   db.archives = archives;
+  // Le journal vient de la base (les règles d'accès filtrent selon le rôle)
+  db.activites = verifie(await sbSite.from("activites").select("*").eq("ecole_id", eid).order("cree_le", { ascending: false }).limit(20)).map(a => {
+    const d = new Date(a.cree_le);
+    return { id: a.id, date: isoJour(d), heure: `${p2(d.getHours())}:${p2(d.getMinutes())}`, texte: a.texte, type: a.type, auteur: a.auteur };
+  });
   if (role === "eleve") await ajouterCamarades();
   photographier();
   ecrireLocal();
+  await chargerMaPhoto();
 }
 
 // Pour le rang d'un élève : ses camarades sont représentés par leurs moyennes, sans nom ni identité
@@ -150,6 +198,7 @@ async function ajouterCamarades() {
 }
 
 const ecrireLocal = save;
+journal = () => {}; // les activités sont écrites par la base elle-même
 let file = Promise.resolve(), enAttente = 0;
 // save() garde la copie locale (photos, activités) et envoie les changements à Supabase
 save = function () {

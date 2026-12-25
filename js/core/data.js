@@ -1,5 +1,12 @@
 const KEY = "gestion-scolaire-v5";
-const NIVEAUX = ["6e", "5e", "4e", "3e", "2nde", "1re", "Tle"]; // ordre des classes de l’établissement
+// Cycles et niveaux : remplis depuis la table « niveaux » de Supabase (voir charger)
+let CYCLES = [], NIVEAUX = [], FINS_DE_CYCLE = [];
+const cycleDe = niveau => CYCLES.find(c => c[1].includes(niveau))?.[0] || "Ancien niveau";
+function definirNiveaux(lignes) {
+  NIVEAUX = lignes.map(n => n.nom);
+  CYCLES = [...new Set(lignes.map(n => n.cycle))].map(c => [c, lignes.filter(n => n.cycle === c).map(n => n.nom)]);
+  FINS_DE_CYCLE = lignes.filter((n, i) => lignes[i + 1] && lignes[i + 1].cycle !== n.cycle).map(n => n.nom); // on choisit alors la classe suivante
+}
 const SEUIL = 10; // moyenne minimale conseillée pour passer
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

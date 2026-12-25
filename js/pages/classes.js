@@ -3,14 +3,49 @@ const admin = Auth.guard("classes").role === "admin";
 const TUILES = ["#1A4BE0", "#7A3DFF", "#12A58A", "#F08A24"];
 const effectif = c => db.students.filter(s => s.statut === "actif" && s.niveau === c.niveau && (s.section || "") === (c.section || "")).length;
 
+// Au post-fondamental, on choisit une section de l'école ; le groupe (A, B) est facultatif partout
+function champsClasse(c = {}) {
+  const nom = db.sections.map(x => x.nom).find(n => c.section === n || c.section?.startsWith(n + " ")) || "";
+  return `${selectField("Niveau", "niveau", NIVEAUX.map(n => [n, n]), c.niveau)}
+    ${selectField("Section (post-fondamental seulement)", "filiere", [["", "Aucune"], ...db.sections.map(x => [x.nom, x.nom])], nom)}
+    ${field("Groupe (ex. : A)", "groupe", (c.section || "").slice(nom.length).trim())}`;
+}
+function sectionChoisie(d) {
+  const post = cycleDe(d.niveau) === "Post-fondamental";
+  if (post && !d.filiere) { toast(db.sections.length ? "Choisissez une section." : "L’administrateur doit d’abord créer les sections.", true); return null; }
+  return [post ? d.filiere : "", d.groupe.trim()].filter(Boolean).join(" ");
+}
+function ajouterSection() {
+  openModal("Ajouter une section", field("Nom de la section", "nom", "", "text", 'minlength="2" maxlength="60" required'), async d => {
+    const { error } = await sbSite.from("sections").insert({ ecole_id: db.etab.id, nom: d.nom.trim() });
+    if (error) return toast(error.code === "23505" ? "Cette section existe déjà." : error.message, true);
+    await charger(); render(); toast("Section ajoutée.");
+  }, "Ajouter");
+}
+function retirerSection(x) {
+  if (db.classes.some(c => cycleDe(c.niveau) === "Post-fondamental" && (c.section === x.nom || c.section.startsWith(x.nom + " "))))
+    return toast("Impossible : des classes utilisent cette section.", true);
+  openModal("Supprimer la section", `<p>Supprimer la section ${esc(x.nom)} ?</p>`, async () => {
+    const { error } = await sbSite.from("sections").delete().eq("id", x.id);
+    if (error) return toast(error.message, true);
+    await charger(); render(); toast("Section supprimée.");
+  }, "Supprimer", true);
+}
+
 function modifier(c) {
   openModal(`Classe ${esc(classe(c))}`,
-    `${selectField("Monnaie", "devise", DEVISES, c.devise || "BIF")}${field("Frais de scolarité par année", "frais", c.frais, "number", 'min="0" step="any" required')}
+    `${champsClasse(c)}${selectField("Monnaie", "devise", DEVISES, c.devise || "BIF")}${field("Frais de scolarité par année", "frais", c.frais, "number", 'min="0" step="any" required')}
      <p class="muted"><small>Le nouveau montant s’applique à tous les élèves de la classe. Les paiements déjà reçus sont conservés.</small></p>
      <button type="button" class="btn danger ghost block" id="c-del" style="margin-bottom:8px">Supprimer la classe</button>`,
     d => {
       const payes = db.payments.some(p => p.annee === db.annee && byId(p.sid) && classe(byId(p.sid)) === classe(c));
       if (d.devise !== (c.devise || "BIF") && payes) return toast("Monnaie inchangée : des paiements existent déjà cette année.", true);
+      const section = sectionChoisie(d);
+      if (section === null) return;
+      const autre = classeDef(d.niveau, section);
+      if (autre && autre.id !== c.id) return toast("Cette classe existe déjà.", true);
+      db.students.filter(s => s.niveau === c.niveau && (s.section || "") === (c.section || "")).forEach(s => { s.niveau = d.niveau; s.section = section; });
+      c.niveau = d.niveau; c.section = section;
       c.devise = d.devise; c.frais = Number(d.frais) || 0; journal(`Frais de la classe ${classe(c)} : ${fmt(c.frais, c.devise)}`, "classe"); save(); render(); toast("Frais de la classe mis à jour."); });
   $("#c-del").onclick = () => {
     closeModal();
@@ -19,10 +54,11 @@ function modifier(c) {
   };
 }
 function creer() {
-  openModal("Créer une classe", `<div class="row">${selectField("Niveau", "niveau", NIVEAUX)}${field("Section", "section", "", "text", 'placeholder="A"')}</div>
+  openModal("Créer une classe", `${champsClasse()}
     ${selectField("Monnaie", "devise", DEVISES)}${field("Frais de scolarité par année", "frais", "", "number", 'min="0" step="any" required')}`,
     d => {
-      const section = d.section.trim();
+      const section = sectionChoisie(d);
+      if (section === null) return;
       if (classeDef(d.niveau, section)) return toast("Cette classe existe déjà.", true);
       db.classes.push({ id: uid(), niveau: d.niveau, section, devise: d.devise, frais: Number(d.frais) || 0 });
       journal(`Classe créée : ${classe({ niveau: d.niveau, section })}`, "classe"); save(); render(); toast("Classe créée.");
@@ -69,12 +105,14 @@ const lire = () => {
   return { annee: db.annee, limite: dateLong(limitePaiement()),
     trims: trimestres().map(t => ({ nom: t.nom, debut: jour(t.debut), fin: jour(t.fin), courant: info.nom === t.nom && info.statut === "En cours" })),
     suivants: db.trimsSuivants ? `Dates de ${nextAnnee(db.annee)} enregistrées : du ${dateLong(db.trimsSuivants[0].debut)} au ${dateLong(db.trimsSuivants[2].fin)}.` : "",
-    liste: classesTriees().map(c => ({ id: c.id, niveau: c.niveau, nom: classe(c), frais: c.frais > 0 ? fmt(c.frais, c.devise) + " par an" : "non définis", effectif: effectif(c) })) };
+    sections: [...db.sections], liste: classesTriees().map(c => ({ id: c.id, niveau: c.niveau, court: c.niveau.split(" ")[0], cycle: cycleDe(c.niveau), nom: classe(c), frais: c.frais > 0 ? fmt(c.frais, c.devise) + " par an" : "non définis", effectif: effectif(c) })) };
 };
 const page = Vue.createApp({
   components: { SousNav },
   data: () => ({ ...lire(), montre: false, admin, TUILES }),
+  computed: { cycles() { return [...CYCLES.map(c => c[0]), "Ancien niveau"].map(nom => ({ nom, classes: this.liste.filter(c => c.cycle === nom) })).filter(g => g.classes.length); } },
   methods: {
+    ajouterSection: () => ajouterSection(), retirerSection: x => retirerSection(x),
     maj() { Object.assign(this, lire()); },
     creer: () => creer(), dates: () => creerTrimestres(), limiter: () => modifierLimite(), trimestre: n => modifierTrimestre(n),
     ouvrir(id) { if (admin) modifier(db.classes.find(c => c.id === id)); },
@@ -91,12 +129,17 @@ const page = Vue.createApp({
     <p class="muted" v-if="suivants">{{ suivants }}</p>
     <div class="fcard"><h3><span v-html="ic('cal', 20)"></span> Date limite de paiement</h3><p><b>{{ limite }}</b></p>
       <button type="button" class="btn block" v-if="admin" @click="limiter">Enregistrer la date limite de paiement</button></div>
+    <div class="fcard"><h3>Sections du post-fondamental</h3>
+      <ul class="plist"><li v-for="x in sections" :key="x.id"><b style="flex:1">{{ x.nom }}</b><button type="button" class="btn danger ghost" v-if="admin" @click="retirerSection(x)">Supprimer</button></li>
+        <li class="muted" v-if="!sections.length">Aucune section.</li></ul>
+      <button type="button" class="btn block" v-if="admin" @click="ajouterSection">Ajouter une section</button></div>
     <button type="button" class="btn block" data-act="creer" style="margin-top:16px" @click="creer"><span v-html="ic('plus', 20)"></span> Créer une classe</button>
     <div class="sec"><h2>Liste des classes</h2><span class="pill">{{ liste.length }} classe{{ liste.length > 1 ? 's' : '' }}</span></div>
     <button type="button" class="btn ghost block" data-act="liste" :aria-expanded="montre" @click="montre = !montre">{{ montre ? 'Masquer la liste' : 'Liste des classes' }}</button>
     <template v-if="montre">
-      <button class="row-card" v-for="(c, i) in liste" :key="c.id" @click="ouvrir(c.id)"><span class="tile" :style="{ background: TUILES[i % 4], fontWeight: 800 }">{{ c.niveau }}</span>
-        <div><b>{{ c.nom }}</b><small>Frais : {{ c.frais }} • {{ c.effectif }} élève{{ c.effectif > 1 ? 's' : '' }}</small></div><span v-html="ic('chev', 18)"></span></button>
+      <template v-for="g in cycles" :key="g.nom"><h3 class="section">{{ g.nom }}</h3>
+      <button class="row-card" v-for="(c, i) in g.classes" :key="c.id" @click="ouvrir(c.id)"><span class="tile" :style="{ background: TUILES[i % 4], fontWeight: 800 }">{{ c.court }}</span>
+        <div><b>{{ c.nom }}</b><small>Frais : {{ c.frais }} • {{ c.effectif }} élève{{ c.effectif > 1 ? 's' : '' }}</small></div><span v-html="ic('chev', 18)"></span></button></template>
       <p class="empty" v-if="!liste.length">Aucune classe. Créez la première ci-dessus.</p>
     </template>`
 }).mount("#view");

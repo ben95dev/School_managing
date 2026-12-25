@@ -84,6 +84,5 @@ Vue.createApp({
       <div class="msg" role="alert">{{ erreur2 }}</div>
       <button class="btn block">Enregistrer</button>
     </form>
-    <p class="center"><a href="en-ligne.html">Administration en ligne (nouvelle version)</a></p>
     <p class="foot">© 2026 School Management</p>`
 }).mount("#app");

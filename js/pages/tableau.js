@@ -19,7 +19,7 @@ function donnees() {
   } else stats.push(["book", "#EFE3FF", "#7A3DFF", cl.length, "Classes", an]);
   return { stats, cl, t, debut: fd(t.debut), fin: `${fd(t.fin)} ${t.fin.getFullYear()}`,
     reste: t.statut === "En cours" ? `${t.reste} jour(s) restant(s)` : t.statut === "À venir" ? `Débute dans ${t.jusqua} jour(s)` : "Année terminée",
-    meilleurs: carteMeilleurs(), voirEleves: Auth.can("eleves"), voirActivites: Auth.can("eleves") || finances,
+    meilleurs: carteMeilleurs(), voirComptes: Auth.can("personnel"), voirEleves: Auth.can("eleves"), voirActivites: Auth.can("eleves") || finances,
     activites: db.activites.slice(0, 6).map(a => ({ ...a, quand: a.date === today() ? "Aujourd’hui" : dateLong(a.date), style: ACT[a.type] || ACT.info })) };
 }
 const page = Vue.createApp({
@@ -29,6 +29,7 @@ const page = Vue.createApp({
     <div class="stats"><div class="stat" v-for="[i, bg, col, val, lab, sous] in stats" :key="lab"><span class="ic" :style="{ background: bg, color: col }" v-html="ic(i, 26)"></span><b>{{ val }}</b><small>{{ lab }}</small><em :style="{ color: col }">{{ sous }}</em></div></div>
     <div v-html="meilleurs"></div>
     <a class="cta" href="eleves.html" v-if="voirEleves"><span class="ci" v-html="ic('users', 26)"></span><div><b>Élèves</b><span>Gérer les élèves</span></div><span class="go" v-html="ic('chev', 18)"></span></a>
+    <a class="cta" href="personnel.html" v-if="voirComptes"><span class="ci" v-html="ic('user', 26)"></span><div><b>Comptes et inscriptions</b><span>Personnel et demandes reçues</span></div><span class="go" v-html="ic('chev', 18)"></span></a>
     <a class="cta" href="ecoles.html" v-if="superAdmin" style="background:linear-gradient(90deg,#5B21B6,#7A3DFF)"><span class="ci" v-html="ic('cap', 26)"></span><div><b>Écoles du réseau</b><span>Gérer les établissements</span></div><span class="go" v-html="ic('chev', 18)"></span></a>
     <div class="sec"><h2>Mes classes</h2><a href="eleves.html" v-if="voirEleves">Tout voir ›</a></div>
     <component :is="voirEleves ? 'a' : 'div'" class="row-card" v-for="(c, i) in cl" :key="c.nom" :href="voirEleves ? lien(c.nom) : null">

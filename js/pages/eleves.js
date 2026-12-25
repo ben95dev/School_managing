@@ -55,28 +55,33 @@ function nouveauMdp(id) {
     }, "Générer");
 }
 function supprimer(id) {
-  openModal("Confirmer la suppression", `<p>Supprimer ${esc(nameOf(id))}, son compte, ses notes et ses bulletins ? Un élève qui a des paiements ne peut pas être supprimé.</p>`, async () => {
+  openModal("Confirmer la suppression", `<p>Supprimer ${esc(nameOf(id))}, son compte, ses notes et ses bulletins ? Ils iront dans la corbeille, d’où l’administrateur peut les restaurer. Un élève qui a des paiements ne peut pas être supprimé.</p>`, async () => {
     const nom = nameOf(id);
-    if (!await serveur({ action: "supprimer_eleve", id })) return;
+    const { error } = await sbSite.rpc("supprimer_eleve", { p_id: id });
+    if (error) return toast(error.message, true);
     db.payments = db.payments.filter(x => x.sid !== id);
     journal(`Élève supprimé : ${nom}`, "eleve"); ecrireLocal();
-    await charger(); render(); toast("Supprimé.");
+    await charger(); render(); toast("Placé dans la corbeille.");
   }, "Supprimer", true);
 }
-const lire = () => ({ eleves: db.students.filter(x => !x.anonyme).map(x => ({ ...x })), liste: classes(), nbActifs: actifs().length });
+const lire = () => ({ eleves: db.students.filter(x => !x.anonyme).map(x => ({ ...x, photo: images.get(x.profilId) || x.photo })), liste: classes(), nbActifs: actifs().length });
 const page = Vue.createApp({
   components: { SousNav },
-  data: () => ({ ...lire(), fClasse: qc && classes().includes(qc) ? qc : "", q: "", montre: false }),
+  data: () => ({ ...lire(), fClasse: qc && classes().includes(qc) ? qc : "", fCycle: "", CYCLES, q: "", montre: false }),
   computed: {
     filtres() {
       const q = this.q.toLowerCase(), c = this.fClasse;
-      return this.eleves.filter(s => (c === "__dip" ? s.statut !== "actif" : s.statut === "actif" && (!c || classe(s) === c)) &&
+      return this.eleves.filter(s => (!this.fCycle || cycleDe(s.niveau) === this.fCycle) && (c === "__dip" ? s.statut !== "actif" : s.statut === "actif" && (!c || classe(s) === c)) &&
         `${s.nom} ${s.prenom} ${s.matricule}`.toLowerCase().includes(q));
     }
   },
   methods: {
     maj() { Object.assign(this, lire()); },
-    basculer() { this.montre = !this.montre; if (!this.montre) { this.fClasse = ""; this.q = ""; } },
+    async basculer() {
+      this.montre = !this.montre;
+      if (!this.montre) { this.fClasse = ""; this.fCycle = ""; this.q = ""; return; }
+      await chargerPhotosEleves(); this.maj();
+    },
     badge(s) {
       if (s.statut !== "actif") return ["off", "Diplômé"];
       const st = Auth.can("paiements") ? statutPaiement(s) : "sans";
@@ -88,6 +93,7 @@ const page = Vue.createApp({
   template: `
     <SousNav page="eleves"></SousNav>
     <div class="search"><span v-html="ic('search', 20)"></span><input id="q" type="search" v-model="q" placeholder="Rechercher par nom ou matricule…" aria-label="Rechercher un élève"></div>
+    <div class="fld"><select v-model="fCycle" aria-label="Cycle" @change="montre || basculer()"><option value="">Tous les cycles</option><option v-for="c in CYCLES" :key="c[0]">{{ c[0] }}</option></select></div>
     <div class="chips"><button class="chip" :class="{ on: fClasse === '' }" @click="fClasse = ''"><span v-html="ic('users', 18)"></span>Tous</button>
       <button class="chip" v-for="c in liste" :key="c" :class="{ on: fClasse === c }" @click="fClasse = c">{{ c }}</button>
       <button class="chip" :class="{ on: fClasse === '__dip' }" @click="fClasse = '__dip'">Diplômés</button></div>

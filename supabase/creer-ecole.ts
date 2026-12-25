@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   const motDePasse = "Tmp-" + crypto.randomUUID().slice(0, 13);
   const { data: cree, error: e2 } = await admin.auth.admin.createUser({ email, password: motDePasse, email_confirm: true });
   const { error: e3 } = e2 ? { error: e2 } : await admin.from("profils").insert(
-    { id: cree.user!.id, ecole_id: ecole.id, identifiant, nom: "Administrateur", role: "admin", mdp_temporaire: true });
+    { id: cree.user!.id, ecole_id: ecole.id, identifiant, nom: "Administrateur", role: "admin", mdp_temporaire: true, modifie_par: user.id });
   if (e3) { // tout ou rien : on annule ce qui vient d'être créé
     if (cree?.user) await admin.auth.admin.deleteUser(cree.user.id);
     await admin.from("ecoles").delete().eq("id", ecole.id);

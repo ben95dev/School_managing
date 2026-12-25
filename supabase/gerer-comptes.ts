@@ -42,12 +42,12 @@ Deno.serve(async (req) => {
       { email: `${identifiant.toLowerCase()}@ecole.example.com`, password: motDePasse, email_confirm: true });
     if (error) return rep({ erreur: error.message }, 400);
     const { error: e2 } = await admin.from("profils").insert(
-      { id: data.user.id, ecole_id, identifiant, nom, role: b.role, mdp_temporaire: true, ...contacts });
+      { id: data.user.id, ecole_id, identifiant, nom, role: b.role, mdp_temporaire: true, modifie_par: moi.id, ...contacts });
     if (e2) { await admin.auth.admin.deleteUser(data.user.id); return rep({ erreur: e2.message }, 400); }
     return rep({ identifiant, motDePasse });
   }
 
-  // Élèves : la direction et le secrétariat créent le dossier et le compte ; seule la direction supprime
+  // Élèves : la direction et le secrétariat créent le dossier et le compte ; la suppression passe par la corbeille (fonction SQL)
   if (b.action === "creer_eleve") {
     const ecole_id = moi.role === "super" ? b.ecole_id : moi.ecole_id;
     const prenom = String(b.prenom ?? "").trim();
@@ -61,19 +61,10 @@ Deno.serve(async (req) => {
     let { error: e1 } = await admin.from("profils").insert(
       { id: data.user.id, ecole_id, identifiant: matricule, nom: `${prenom} ${nom}`, role: "eleve", mdp_temporaire: true });
     if (!e1) ({ error: e1 } = await admin.from("eleves").insert(
-      { ecole_id, classe_id: b.classe_id, profil_id: data.user.id, matricule, nom, prenom, details: b.details ?? {} }));
+      { ecole_id, cree_par: moi.id, classe_id: b.classe_id, profil_id: data.user.id, matricule, nom, prenom, details: b.details ?? {} }));
     if (e1) { await admin.auth.admin.deleteUser(data.user.id); return rep({ erreur: e1.message }, 400); }
     return rep({ identifiant: matricule, motDePasse });
   }
-  if (b.action === "supprimer_eleve") {
-    const { data: el } = await admin.from("eleves").select("id, ecole_id, profil_id").eq("id", b.id).single();
-    if (!chef || !el || (moi.role !== "super" && el.ecole_id !== moi.ecole_id)) return rep({ erreur: "Suppression réservée à l’administrateur." }, 403);
-    const { error } = await admin.from("eleves").delete().eq("id", el.id);
-    if (error) return rep({ erreur: error.message }, 400);
-    if (el.profil_id) await admin.auth.admin.deleteUser(el.profil_id);
-    return rep({ ok: true });
-  }
-
   // Actions sur un compte existant : jamais le sien, et seulement dans son école
   const { data: c } = await admin.from("profils").select("*").eq("id", b.id).single();
   if (!c || c.id === moi.id || c.role === "super") return rep({ erreur: "Compte non modifiable." }, 403);
@@ -84,7 +75,7 @@ Deno.serve(async (req) => {
     const motDePasse = temporaire();
     const { error } = await admin.auth.admin.updateUserById(c.id, { password: motDePasse });
     if (error) return rep({ erreur: error.message }, 400);
-    const { error: e2 } = await admin.from("profils").update({ mdp_temporaire: true }).eq("id", c.id);
+    const { error: e2 } = await admin.from("profils").update({ mdp_temporaire: true, modifie_par: moi.id }).eq("id", c.id);
     return e2 ? rep({ erreur: e2.message }, 400) : rep({ identifiant: c.identifiant, motDePasse });
   }
   const changements: Record<string, unknown> | null =
@@ -94,6 +85,6 @@ Deno.serve(async (req) => {
     : b.action === "desactiver" ? { desactive: !c.desactive, peut_modifier_notes: false }
     : null;
   if (!changements) return rep({ erreur: "Action inconnue." }, 400);
-  const { error } = await admin.from("profils").update(changements).eq("id", c.id);
+  const { error } = await admin.from("profils").update({ ...changements, modifie_par: moi.id }).eq("id", c.id);
   return error ? rep({ erreur: error.message }, 400) : rep({ ok: true });
 });

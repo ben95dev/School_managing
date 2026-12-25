@@ -52,7 +52,7 @@
       data: () => ({ etape: "login", moi: null, message: "", qui: "", password: "", a: "", b: "", ecole: { nom: "", ville: "", code: "" }, compte: compteVide(), ecoles: [], comptes: [], demandes: [], occupe: false }),
       computed: {
         secretaire() { return this.moi?.role === "secretaire"; },
-        visibles() { return this.comptes.filter(c => c.id !== this.moi.id && c.role !== "super" && (this.moi.role === "super" || c.role !== "admin")); }
+        visibles() { return this.comptes.filter(c => !c.supprime && c.id !== this.moi.id && c.role !== "super" && (this.moi.role === "super" || c.role !== "admin")); }
       },
       async mounted() { // déjà connecté sur le site : pas besoin de saisir les identifiants une seconde fois
         const { data: { session } } = await sb.auth.getSession();
